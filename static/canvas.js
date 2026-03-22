@@ -41,7 +41,7 @@ class Canvas {
     this.path = null;
 
     this.evCache = [];
-    this.prevDiff = -1;
+    this.startDiff = -1;
 
     this.worldPos = {x: 0, y: 0};
     this.pixelPos = {
@@ -127,19 +127,21 @@ class Canvas {
           this.evCache[0].clientY - this.evCache[1].clientY,
         );
 
-        if (this.prevDiff > 0) {
-          this.debugInfo.textContent = curDiff;
-          if (curDiff > this.prevDiff) { // increase = zoom in
-            factor = 1.1;
-          }
-          if (curDiff < this.prevDiff) {
+        if (this.startDiff > 0) {
+          const changeAmount = curDiff / this.startDiff;
+          if (changeAmount < 0.7) {
             factor = 0.9;
+          } else if (changeAmount > 1.4) {
+            factor = 1.1;
           }
           scheduleScale();
         }
 
         // Cache the distance for the next move event
-        this.prevDiff = curDiff;
+        if (this.startDiff == -1) {
+          this.startDiff = curDiff;
+        }
+
       }
 
       if (this.action == "draw") {
@@ -203,7 +205,7 @@ class Canvas {
       this.evCache.splice(index, 1);
 
       if (this.evCache.length < 2) {
-        this.prevDiff = -1;
+        this.startDiff = -1;
       }
 
       switch (this.action) {
