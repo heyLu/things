@@ -105,12 +105,10 @@ class Canvas {
   }
 
   setupEvents() {
-    let self = this;
-
     let factor = 1.0;
     let scheduleScale = debounce(() => {
-      self.scale *= factor;
-      window.requestAnimationFrame(() => self.draw());
+      this.scale *= factor;
+      window.requestAnimationFrame(() => this.draw());
     }, 7);
 
     this.canvas.addEventListener("pointermove", (ev) => {
@@ -144,18 +142,18 @@ class Canvas {
         this.prevDiff = curDiff;
       }
 
-      if (self.action == "draw") {
+      if (this.action == "draw") {
         let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-        self.path.lineTo(pos.x, pos.y);
+        this.path.lineTo(pos.x, pos.y);
       }
 
-      if (self.action) {
-        window.requestAnimationFrame(() => self.draw(ev));
+      if (this.action) {
+        window.requestAnimationFrame(() => this.draw(ev));
       }
     });
 
     this.canvas.addEventListener("pointerdown", (ev) => {
-      self.evCache.push(ev);
+      this.evCache.push(ev);
 
       let action = null;
       switch (ev.pointerType) {
@@ -165,7 +163,7 @@ class Canvas {
           } else if (ev.button == 0) {
             action = "draw";
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-            self.path = new SVGPath2D(pos.x, pos.y, self.scale);
+            this.path = new SVGPath2D(pos.x, pos.y, this.scale);
           }
           break;
       }
@@ -174,18 +172,18 @@ class Canvas {
         return;
       }
 
-      self.action = action;
-      self.lastEv = ev;
+      this.action = action;
+      this.lastEv = ev;
     });
 
     this.canvas.addEventListener("touchstart", (ev) => {
       ev.preventDefault();
 
       let action = null;
-      if (ev.touches.length == 1 && !self.drawMode.checked) {
+      if (ev.touches.length == 1 && !this.drawMode.checked) {
         action = "draw";
-        self.path = new SVGPath2D(ev.touches[0].clientX, ev.touches[0].clientY, self.scale);
-      } else if (ev.touches.length == 2 || self.drawMode.checked) {
+        this.path = new SVGPath2D(ev.touches[0].clientX, ev.touches[0].clientY, this.scale);
+      } else if (ev.touches.length == 2 || this.drawMode.checked) {
         action = "move";
         // FIXME: get diff from touches ...
       }
@@ -194,63 +192,63 @@ class Canvas {
         return;
       }
 
-      self.action = action;
-      self.lastEv = ev;
+      this.action = action;
+      this.lastEv = ev;
     });
 
     this.canvas.addEventListener("pointerup", (ev) => {
-      const index = self.evCache.findIndex(
+      const index = this.evCache.findIndex(
         (cachedEv) => cachedEv.pointerId === ev.pointerId,
       );
-      self.evCache.splice(index, 1);
+      this.evCache.splice(index, 1);
 
-      if (self.evCache.length < 2) {
-        self.prevDiff = -1;
+      if (this.evCache.length < 2) {
+        this.prevDiff = -1;
       }
 
-      switch (self.action) {
+      switch (this.action) {
         case "move":
-          self.moveBy(ev.offsetX, ev.offsetY);
+          this.moveBy(ev.offsetX, ev.offsetY);
           break;
         case "draw":
-          if (self.path.parts.length == 0) {
-              self.objects.push({type: "rect", x: self.path.x, y: self.path.y, width: 1, height: 1});
+          if (this.path.parts.length == 0) {
+              this.objects.push({type: "rect", x: this.path.x, y: this.path.y, width: 1, height: 1});
           } else {
-            self.objects.push({type: "path", path: self.path});
+            this.objects.push({type: "path", path: this.path});
           }
-          self.undo.disabled = "";
+          this.undo.disabled = "";
 
-          localStorage.setItem("objects", JSON.stringify(self.objects));
+          localStorage.setItem("objects", JSON.stringify(this.objects));
 
-          self.path = null;
-          self.action = null;
-          self.lastEv = null;
+          this.path = null;
+          this.action = null;
+          this.lastEv = null;
           break;
         case null:
           break;
         default:
-          console.error(`unknown action ${self.action}`);
+          console.error(`unknown action ${this.action}`);
       }
     });
 
     this.canvas.addEventListener("pointerleave", (ev) => {
-      switch (self.action) {
+      switch (this.action) {
         case "move":
-          self.moveBy(ev.offsetX, ev.offsetY);
+          this.moveBy(ev.offsetX, ev.offsetY);
           break;
         case null:
           break;
         default:
-          console.error(`unknown action ${self.action}`);
+          console.error(`unknown action ${this.action}`);
       }
 
-      window.requestAnimationFrame(() => self.draw(ev));
+      window.requestAnimationFrame(() => this.draw(ev));
     });
 
     this.canvas.addEventListener("wheel", (ev) => {
       ev.preventDefault();
 
-      self.debugInfo.textContent = `${ev.ctrlKey}`;
+      this.debugInfo.textContent = `${ev.ctrlKey}`;
       factor = (ev.deltaY > 0) ? 0.9 : 1.1;
       scheduleScale();
     });
@@ -266,24 +264,24 @@ class Canvas {
             let image = document.createElement("img")
             image.src = data;
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-            self.objects.push({type: "image", x: pos.x, y: pos.y, image: image, image_source: data});
+            this.objects.push({type: "image", x: pos.x, y: pos.y, image: image, image_source: data});
             added = true;
-            window.requestAnimationFrame(() => self.draw());
+            window.requestAnimationFrame(() => this.draw());
           });
         }
         try {
           let file = item.getAsFile();
           let image = await window.createImageBitmap(file);
           let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-          self.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
+          this.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
           added = true;
-          window.requestAnimationFrame(() => self.draw());
+          window.requestAnimationFrame(() => this.draw());
         } catch(err) {
           console.error(err)
         }
       }
       if (added) {
-        localStorage.setItem("objects", JSON.stringify(self.objects));
+        localStorage.setItem("objects", JSON.stringify(this.objects));
       }
     });
 
@@ -305,34 +303,34 @@ class Canvas {
     
 
     this.undo.addEventListener("click", (_) => {
-      let undone = self.objects.pop();
+      let undone = this.objects.pop();
       if (undone) {
-        self.redoObjects.push(undone);
-        self.redo.disabled = "";
+        this.redoObjects.push(undone);
+        this.redo.disabled = "";
 
-        localStorage.setItem("objects", JSON.stringify(self.objects));
+        localStorage.setItem("objects", JSON.stringify(this.objects));
       }
 
-      if (self.objects.length == 0) {
-        self.undo.disabled = "disabled";
+      if (this.objects.length == 0) {
+        this.undo.disabled = "disabled";
       }
 
-      window.requestAnimationFrame(() => self.draw());
+      window.requestAnimationFrame(() => this.draw());
     });
 
     this.redo.addEventListener("click", (_) => {
-      let redone = self.redoObjects.pop();
+      let redone = this.redoObjects.pop();
       if (redone) {
-        self.objects.push(redone);
-        self.undo.disabled = "";
-        localStorage.setItem("objects", JSON.stringify(self.objects));
+        this.objects.push(redone);
+        this.undo.disabled = "";
+        localStorage.setItem("objects", JSON.stringify(this.objects));
       }
 
-      if (self.redoObjects.length == 0) {
-        self.redo.disabled = "disabled";
+      if (this.redoObjects.length == 0) {
+        this.redo.disabled = "disabled";
       }
 
-      window.requestAnimationFrame(() => self.draw());
+      window.requestAnimationFrame(() => this.draw());
     });
 
     this.fullscreen.addEventListener("click", (_) => {
@@ -341,12 +339,12 @@ class Canvas {
         return;
       }
 
-      self.canvas.parentElement.requestFullscreen().catch((err) => {
+      this.canvas.parentElement.requestFullscreen().catch((err) => {
         console.error(`Error enabling fullscreen: ${err.message}`);
       });
     });
 
-    window.addEventListener("resize", () => self.resize());
+    window.addEventListener("resize", () => this.resize());
   }
 
   resize() {
