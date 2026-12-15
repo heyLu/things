@@ -99,7 +99,28 @@ class Canvas {
 
     this.steps = document.createElement("details");
 
-    for (let el of [this.debugInfo, this.saveButton, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps]) {
+    this.canvasStyle = document.createElement("style");
+    this.canvasStyle.textContent = `
+      details {
+        position: fixed;
+        top: 1.5em;
+        right: 0;
+        padding: 0.5ex;
+      }
+
+      details:open {
+        bottom: 0;
+        overflow-y: scroll;
+        overflow-x: hidden;
+        background-color: rgba(200, 200, 200, 0.2);
+      }
+
+      details li:hover {
+        background-color: rgba(200, 200, 200, 0.2);
+      }
+    `;
+
+    for (let el of [this.debugInfo, this.saveButton, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps, this.canvasStyle]) {
       this.controls.appendChild(el);
       this.controls.appendChild(document.createTextNode(" "));
     }
@@ -380,6 +401,16 @@ class Canvas {
       }
     });
     this.steps.appendChild(editorEl);
+
+    let objectListEl = document.createElement("ul");
+    objectListEl.style = "list-style-type: none; padding: 0; margin: 0; max-width: 10em; word-wrap: break-word;";
+    for (let obj of this.objects) {
+      let objEl = document.createElement("li");
+      objEl.style = "font: smaller monospace; padding-top: 0.5ex;";
+      objEl.textContent = JSON.stringify(obj).slice(0, 200);
+      objectListEl.appendChild(objEl);
+    }
+    this.steps.appendChild(objectListEl);
 
     window.addEventListener("resize", () => this.resize());
   }
