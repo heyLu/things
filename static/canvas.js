@@ -86,6 +86,7 @@ class Canvas {
 
     this.saveButton = document.createElement("button");
     this.saveButton.textContent = "💾";
+    this.saveButton.disabled = "disabled";
 
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
@@ -395,6 +396,7 @@ class Canvas {
     editorEl.addEventListener("change", (ev) => {
       try {
         this.objects[objId] = JSON.parse(editorEl.value);
+        this.saveButton.disabled = "";
         window.requestAnimationFrame(() => this.draw());
       } catch (err) {
         console.error(err);
@@ -534,6 +536,7 @@ class Canvas {
 
   save() {
     localStorage.setItem("objects", JSON.stringify(this.objects));
+    this.saveButton.disabled = "disabled";
   }
 }
 
