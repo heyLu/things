@@ -81,6 +81,7 @@ class Canvas {
     addOption("paint", "🎨");
     addOption("pan", "⬆️");
     addOption("edit", "✏️");
+    addOption("text", "🔡");
 
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
@@ -92,13 +93,35 @@ class Canvas {
     this.fullscreen = document.createElement("button")
     this.fullscreen.textContent = "⛶";
 
+    this.parameters = document.createElement("div");
+    this.parameters.id = "parameters";
+
+    this.textParameters = [
+      (() => {
+        let el = document.createElement("textarea");
+        el.placeholder = "text";
+        return el;
+      })(),
+      (() => {
+        let el = document.createElement("input");
+        el.type = "text";
+        el.placeholder = "bold 16px serif";
+        return el;
+      })(),
+    ];
+    this.textParameters.forEach((p) => {
+      let div = document.createElement("div");
+      div.appendChild(p);
+      this.parameters.appendChild(div);
+    });
+
     this.steps = document.createElement("details");
 
     this.canvasStyle = document.createElement("style");
     this.canvasStyle.textContent = `
       details {
         position: fixed;
-        top: 1.5em;
+        top: 5em;
         right: 0;
         padding: 0.5ex;
       }
@@ -115,7 +138,7 @@ class Canvas {
       }
     `;
 
-    for (let el of [this.debugInfo, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps, this.canvasStyle]) {
+    for (let el of [this.debugInfo, this.undo, this.redo, this.drawMode, this.fullscreen, this.parameters, this.steps, this.canvasStyle]) {
       this.controls.appendChild(el);
       this.controls.appendChild(document.createTextNode(" "));
     }
@@ -135,9 +158,23 @@ class Canvas {
         obj.image = document.createElement("img");
         obj.image.src = obj.image_source;
         obj.image.addEventListener("load", () => {
+          obj.width = obj.image.width;
+          obj.height = obj.image.height;
+          console.log(obj.width, obj.height);
           window.requestAnimationFrame(() => this.draw());
         });
         break;
+      case "text":
+        if (!obj.width || !obj.height) {
+          this.context.save();
+          if (obj.font) {
+            this.context.font = obj.font;
+          }
+          let size = this.context.measureText(obj.text);
+          obj.width = size.width;
+          obj.height = -size.actualBoundingBoxAscent;
+          this.context.restore();
+        }
       default:
         break;
     }
@@ -216,6 +253,8 @@ class Canvas {
             this.path = new SVGPath2D(pos.x, pos.y, this.scale);
           } else if (ev.button == 0 && this.drawMode.value == "pan") {
             action = "move";
+          } else if (ev.button == 0 && this.drawMode.value == "text") {
+            action = "text";
           }
           break;
       }
@@ -258,12 +297,12 @@ class Canvas {
         this.startDiff = -1;
       }
 
+      let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
       switch (this.action) {
         case "move":
           this.moveBy(ev.offsetX, ev.offsetY);
           break;
         case "edit":
-          let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
           this.currentObject.x = pos.x;
           this.currentObject.y = pos.y;
 
@@ -284,6 +323,12 @@ class Canvas {
           this.path = null;
           this.action = null;
           this.lastEv = null;
+          break;
+        case "text":
+          this.objects.push({type: "text", x: pos.x, y: pos.y, text: this.textParameters[0].value, font: this.textParameters[1].value});
+          this.save()
+
+          this.action = null;
           break;
         case null:
           break;
@@ -561,17 +606,11 @@ class Canvas {
     if (this.drawMode.value == "edit") {
       this.context.save();
       this.context.strokeStyle = "red";
-      let width, height;
-      switch (this.currentObject.type) {
-        case "image":
-          width = this.currentObject.image.width;
-          height = this.currentObject.image.height;
-          break;
-        default:
-          width = 10;
-          height = 10;
+      if (this.currentObject.type == "text") {
+        this.context.strokeRect(this.currentObject.x, this.currentObject.y - (this.currentObject.height || 10), this.currentObject.width || 10, this.currentObject.height || 10);
+      } else {
+        this.context.strokeRect(this.currentObject.x, this.currentObject.y, this.currentObject.width || 10, this.currentObject.height || 10);
       }
-      this.context.strokeRect(this.currentObject.x, this.currentObject.y, width, height);
       this.context.restore();
     }
 
@@ -579,6 +618,16 @@ class Canvas {
       this.context.save();
       this.context.lineWidth = 1 / this.path.scale;
       this.context.stroke(this.path);
+      this.context.restore();
+    }
+
+    if (this.action == "text") {
+      this.context.save();
+      if (this.textParameters[1].value) {
+        this.context.font = this.textParameters[1].value;
+      }
+      let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+      this.context.fillText(this.textParameters[0].value, pos.x, pos.y);
       this.context.restore();
     }
 
