@@ -84,6 +84,9 @@ class Canvas {
     this.drawMode = document.createElement("input");
     this.drawMode.type = "checkbox";
 
+    this.saveButton = document.createElement("button");
+    this.saveButton.textContent = "💾";
+
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
     this.undo.textContent = "undo";
@@ -96,7 +99,7 @@ class Canvas {
 
     this.steps = document.createElement("details");
 
-    for (let el of [this.debugInfo, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps]) {
+    for (let el of [this.debugInfo, this.saveButton, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps]) {
       this.controls.appendChild(el);
       this.controls.appendChild(document.createTextNode(" "));
     }
@@ -220,7 +223,7 @@ class Canvas {
           }
           this.undo.disabled = "";
 
-          localStorage.setItem("objects", JSON.stringify(this.objects));
+          this.save();
 
           this.path = null;
           this.action = null;
@@ -282,7 +285,7 @@ class Canvas {
         }
       }
       if (added) {
-        localStorage.setItem("objects", JSON.stringify(this.objects));
+        this.save();
       }
     }
 
@@ -316,13 +319,17 @@ class Canvas {
     //   addElement.bind(this)(ev.offsetX, ev.offsetY, ev.clipboardData.items);
     // });
 
+    this.saveButton.addEventListener("click", (_) => {
+      this.save();
+    });
+
     this.undo.addEventListener("click", (_) => {
       let undone = this.objects.pop();
       if (undone) {
         this.redoObjects.push(undone);
         this.redo.disabled = "";
 
-        localStorage.setItem("objects", JSON.stringify(this.objects));
+        this.save();
       }
 
       if (this.objects.length == 0) {
@@ -337,7 +344,7 @@ class Canvas {
       if (redone) {
         this.objects.push(redone);
         this.undo.disabled = "";
-        localStorage.setItem("objects", JSON.stringify(this.objects));
+        this.save();
       }
 
       if (this.redoObjects.length == 0) {
@@ -357,6 +364,22 @@ class Canvas {
         console.error(`Error enabling fullscreen: ${err.message}`);
       });
     });
+
+    let obj = this.objects.at(-1);
+    let objId = this.objects.length - 1;
+    let editorEl = document.createElement("textarea");
+    editorEl.id = "editor";
+    editorEl.rows = "15";
+    editorEl.textContent = JSON.stringify(obj, "", "  ");
+    editorEl.addEventListener("change", (ev) => {
+      try {
+        this.objects[objId] = JSON.parse(editorEl.value);
+        window.requestAnimationFrame(() => this.draw());
+      } catch (err) {
+        console.error(err);
+      }
+    });
+    this.steps.appendChild(editorEl);
 
     window.addEventListener("resize", () => this.resize());
   }
@@ -476,6 +499,10 @@ class Canvas {
     let text = `${Intl.NumberFormat().format(world.x)},${Intl.NumberFormat().format(world.y)}`;
     let textSize = this.context.measureText(text);
     this.context.fillText(text, this.canvas.width - textSize.width, this.canvas.height - textSize.actualBoundingBoxAscent);    
+  }
+
+  save() {
+    localStorage.setItem("objects", JSON.stringify(this.objects));
   }
 }
 
