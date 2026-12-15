@@ -78,9 +78,9 @@ class Canvas {
       el.title = name;
       this.drawMode.appendChild(el);
     };
-    addOption("pan", "⬆️");
     addOption("paint", "🎨");
-    addOption("edit", "✏️")
+    addOption("pan", "⬆️");
+    addOption("edit", "✏️");
 
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
@@ -210,10 +210,12 @@ class Canvas {
             action = "move";
           } else if (ev.button == 0 && this.drawMode.value == "edit") {
             action = "edit";
-          } else if (ev.button == 0) {
+          } else if (ev.button == 0 && this.drawMode.value == "paint") {
             action = "draw";
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
             this.path = new SVGPath2D(pos.x, pos.y, this.scale);
+          } else if (ev.button == 0 && this.drawMode.value == "pan") {
+            action = "move";
           }
           break;
       }
