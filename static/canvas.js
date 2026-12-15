@@ -450,6 +450,14 @@ class Canvas {
         case "image":
           this.context.drawImage(obj.image, obj.x, obj.y);
           break;
+        case "text":
+          this.context.save();
+          if (obj.font) {
+            this.context.font = obj.font;
+          }
+          this.context.fillText(obj.text, obj.x, obj.y);
+          this.context.restore();
+          break;
         default:
           console.error("unknown object type", obj.type);
       }
