@@ -55,23 +55,10 @@ class Canvas {
     if (localStorage.hasOwnProperty("objects")) {
       let oldObjects = JSON.parse(localStorage.getItem("objects"));
       for (let obj of oldObjects) {
-        switch (obj.type) {
-          case "path":
-            this.objects.push({type: "path", path: new SVGPath2D(obj.path.x, obj.path.y, obj.path.scale || 1, obj.path.parts)});
-            break;
-          case "image":
-            if (!obj.image_source) {
-              continue;
-            }
-            obj.image = document.createElement("img");
-            obj.image.src = obj.image_source;
-            obj.image.addEventListener("load", () => {
-              window.requestAnimationFrame(() => this.draw());
-            });
-            this.objects.push(obj);
-            break
-          default:
-            this.objects.push(obj);
+        try {
+          this.objects.push(this.prepareObject(obj));
+        } catch(err) {
+          console.error(err);
         }
       }
     }
@@ -127,6 +114,27 @@ class Canvas {
     }
 
     this.setupEvents();
+  }
+
+  prepareObject(obj) {
+    switch (obj.type) {
+      case "path":
+        obj = {type: "path", path: new SVGPath2D(obj.path.x, obj.path.y, obj.path.scale || 1, obj.path.parts)};
+        break;
+      case "image":
+        if (!obj.image_source) {
+          throw new Error(`invalid object: ${JSON.stringify(obj)}`);
+        }
+        obj.image = document.createElement("img");
+        obj.image.src = obj.image_source;
+        obj.image.addEventListener("load", () => {
+          window.requestAnimationFrame(() => this.draw());
+        });
+        break;
+      default:
+        break;
+    }
+    return obj;
   }
 
   setupEvents() {
@@ -395,7 +403,7 @@ class Canvas {
     editorEl.textContent = JSON.stringify(obj, "", "  ");
     editorEl.addEventListener("change", (ev) => {
       try {
-        this.objects[objId] = JSON.parse(editorEl.value);
+        this.objects[objId] = this.prepareObject(JSON.parse(editorEl.value));
         this.saveButton.disabled = "";
         window.requestAnimationFrame(() => this.draw());
       } catch (err) {
@@ -406,12 +414,20 @@ class Canvas {
 
     let objectListEl = document.createElement("ul");
     objectListEl.style = "list-style-type: none; padding: 0; margin: 0; max-width: 10em; word-wrap: break-word;";
-    for (let obj of this.objects) {
+    for (let idx in this.objects) {
+      let obj = this.objects[idx];
       let objEl = document.createElement("li");
+      objEl.dataset["idx"] = idx;
       objEl.style = "font: smaller monospace; padding-top: 0.5ex;";
       objEl.textContent = JSON.stringify(obj).slice(0, 200);
       objectListEl.appendChild(objEl);
     }
+    objectListEl.addEventListener("click", (ev) => {
+      objId = parseInt(ev.target.dataset["idx"]);
+      obj = this.objects[objId];
+      editorEl.textContent = JSON.stringify(obj, "", "  ");
+      editorEl.focus();
+    });
     this.steps.appendChild(objectListEl);
 
     window.addEventListener("resize", () => this.resize());
