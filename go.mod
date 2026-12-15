@@ -3,10 +3,10 @@ module github.com/heyLu/lp/go/things
 go 1.26
 
 require (
-	github.com/go-chi/chi/v5 v5.2.5
-	github.com/mattn/go-sqlite3 v1.14.34
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/stretchr/testify v1.9.0
-	github.com/yuin/goldmark v1.7.16
+	github.com/yuin/goldmark v1.8.7
 )
 
 require (
