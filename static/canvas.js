@@ -255,17 +255,15 @@ class Canvas {
       scheduleScale();
     });
 
-    this.canvas.addEventListener("drop", async (ev) => {
-      ev.preventDefault();
-      console.log(ev);
-
+    async function addElement(offsetX, offsetY, items) {
       let added = false;
-      for (let item of ev.dataTransfer.items) {
-        if (item.type == "text/uri-list") {
+      for (let item of items) {
+        if (item.type == "text/uri-list" || item.type == "text/plain") {
           item.getAsString((data) => {
+            console.log("adding item", data);
             let image = document.createElement("img")
             image.src = data;
-            let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+            let pos = this.pixelToWorld(offsetX, offsetY);
             this.objects.push({type: "image", x: pos.x, y: pos.y, image: image, image_source: data});
             added = true;
             window.requestAnimationFrame(() => this.draw());
@@ -273,18 +271,26 @@ class Canvas {
         }
         try {
           let file = item.getAsFile();
+          console.log("adding file", file);
           let image = await window.createImageBitmap(file);
-          let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+          let pos = this.pixelToWorld(offsetX, offsetY);
           this.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
           added = true;
           window.requestAnimationFrame(() => this.draw());
         } catch(err) {
-          console.error(err)
+          console.error(err, item);
         }
       }
       if (added) {
         localStorage.setItem("objects", JSON.stringify(this.objects));
       }
+    }
+
+    this.canvas.addEventListener("drop", async (ev) => {
+      ev.preventDefault();
+      console.log("drop", ev);
+
+      addElement.bind(this)(ev.offsetX, ev.offsetY, ev.dataTransfer.items);
     });
 
     this.canvas.addEventListener("dragover", (ev) => {
@@ -302,7 +308,13 @@ class Canvas {
       //   }
       // }
     });
-    
+
+    // window.addEventListener("paste", async(ev) => { // FIXME: correct parent?
+    //   // ev.preventDefault();
+    //   console.log("paste", ev, this.action, this.lastEv, this);
+
+    //   addElement.bind(this)(ev.offsetX, ev.offsetY, ev.clipboardData.items);
+    // });
 
     this.undo.addEventListener("click", (_) => {
       let undone = this.objects.pop();
