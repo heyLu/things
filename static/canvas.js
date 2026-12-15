@@ -71,10 +71,6 @@ class Canvas {
     this.drawMode = document.createElement("input");
     this.drawMode.type = "checkbox";
 
-    this.saveButton = document.createElement("button");
-    this.saveButton.textContent = "💾";
-    this.saveButton.disabled = "disabled";
-
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
     this.undo.textContent = "undo";
@@ -108,7 +104,7 @@ class Canvas {
       }
     `;
 
-    for (let el of [this.debugInfo, this.saveButton, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps, this.canvasStyle]) {
+    for (let el of [this.debugInfo, this.undo, this.redo, this.drawMode, this.fullscreen, this.steps, this.canvasStyle]) {
       this.controls.appendChild(el);
       this.controls.appendChild(document.createTextNode(" "));
     }
@@ -349,10 +345,6 @@ class Canvas {
     //   addElement.bind(this)(ev.offsetX, ev.offsetY, ev.clipboardData.items);
     // });
 
-    this.saveButton.addEventListener("click", (_) => {
-      this.save();
-    });
-
     this.undo.addEventListener("click", (_) => {
       let undone = this.objects.pop();
       if (undone) {
@@ -401,15 +393,16 @@ class Canvas {
     editorEl.id = "editor";
     editorEl.rows = "15";
     editorEl.textContent = JSON.stringify(obj, "", "  ");
-    editorEl.addEventListener("change", (ev) => {
+    editorEl.addEventListener("input", debounce((ev) => {
+      // TODO: support undo here as well?
       try {
         this.objects[objId] = this.prepareObject(JSON.parse(editorEl.value));
-        this.saveButton.disabled = "";
         window.requestAnimationFrame(() => this.draw());
+        this.save();
       } catch (err) {
         console.error(err);
       }
-    });
+    }, 50));
     this.steps.appendChild(editorEl);
 
     let objectListEl = document.createElement("ul");
@@ -552,7 +545,6 @@ class Canvas {
 
   save() {
     localStorage.setItem("objects", JSON.stringify(this.objects));
-    this.saveButton.disabled = "disabled";
   }
 }
 
