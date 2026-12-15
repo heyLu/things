@@ -50,6 +50,8 @@ class Canvas {
     };
     this.scale = 1;
 
+    this.currentObject = null;
+
     this.objects = [];
     this.redoObjects = [];
     if (localStorage.hasOwnProperty("objects")) {
@@ -68,8 +70,17 @@ class Canvas {
     this.debugInfo = document.createElement("span");
     this.debugInfo.style = "font-family: monospace; font-size: smaller;";
 
-    this.drawMode = document.createElement("input");
-    this.drawMode.type = "checkbox";
+    this.drawMode = document.createElement("select");
+    let addOption = (name, icon) => {
+      let el = document.createElement("option");
+      el.value = name;
+      el.textContent = icon;
+      el.title = name;
+      this.drawMode.appendChild(el);
+    };
+    addOption("pan", "⬆️");
+    addOption("paint", "🎨");
+    addOption("edit", "✏️")
 
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
@@ -115,7 +126,7 @@ class Canvas {
   prepareObject(obj) {
     switch (obj.type) {
       case "path":
-        obj = {type: "path", path: new SVGPath2D(obj.path.x, obj.path.y, obj.path.scale || 1, obj.path.parts)};
+        obj = {type: "path", x: obj.x || obj.path.x, y: obj.y || obj.path.y, path: new SVGPath2D(obj.path.x, obj.path.y, obj.path.scale || 1, obj.path.parts)};
         break;
       case "image":
         if (!obj.image_source) {
@@ -178,6 +189,12 @@ class Canvas {
         this.path.lineTo(pos.x, pos.y);
       }
 
+      if (this.action == "edit") {
+        let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+        this.currentObject.x = pos.x;
+        this.currentObject.y = pos.y;
+      }
+
       if (this.action) {
         window.requestAnimationFrame(() => this.draw(ev));
       }
@@ -191,6 +208,8 @@ class Canvas {
         case "mouse":
           if (ev.button == 1) {
             action = "move";
+          } else if (ev.button == 0 && this.drawMode.value == "edit") {
+            action = "edit";
           } else if (ev.button == 0) {
             action = "draw";
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
@@ -211,10 +230,10 @@ class Canvas {
       ev.preventDefault();
 
       let action = null;
-      if (ev.touches.length == 1 && !this.drawMode.checked) {
+      if (ev.touches.length == 1 && this.drawMode.value == "paint") {
         action = "draw";
         this.path = new SVGPath2D(ev.touches[0].clientX, ev.touches[0].clientY, this.scale);
-      } else if (ev.touches.length == 2 || this.drawMode.checked) {
+      } else if (ev.touches.length == 2 || this.drawMode.value == "pan") {
         action = "move";
         // FIXME: get diff from touches ...
       }
@@ -241,11 +260,20 @@ class Canvas {
         case "move":
           this.moveBy(ev.offsetX, ev.offsetY);
           break;
+        case "edit":
+          let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+          this.currentObject.x = pos.x;
+          this.currentObject.y = pos.y;
+
+          this.save();
+
+          this.action = "";
+          break;
         case "draw":
           if (this.path.parts.length == 0) {
               this.objects.push({type: "rect", x: this.path.x, y: this.path.y, width: 1, height: 1});
           } else {
-            this.objects.push({type: "path", path: this.path});
+            this.objects.push({type: "path", x: this.path.x, y: this.path.y, path: this.path});
           }
           this.undo.disabled = "";
 
@@ -387,16 +415,16 @@ class Canvas {
       });
     });
 
-    let obj = this.objects.at(-1);
-    let objId = this.objects.length - 1;
+    this.currentObject = this.objects.at(-1);
+    this.currentObjectId = this.objects.length - 1;
     let editorEl = document.createElement("textarea");
     editorEl.id = "editor";
     editorEl.rows = "15";
-    editorEl.textContent = JSON.stringify(obj, "", "  ");
+    editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
     editorEl.addEventListener("input", debounce((ev) => {
       // TODO: support undo here as well?
       try {
-        this.objects[objId] = this.prepareObject(JSON.parse(editorEl.value));
+        this.objects[this.currentObjectId] = this.prepareObject(JSON.parse(editorEl.value));
         window.requestAnimationFrame(() => this.draw());
         this.save();
       } catch (err) {
@@ -416,9 +444,9 @@ class Canvas {
       objectListEl.appendChild(objEl);
     }
     objectListEl.addEventListener("click", (ev) => {
-      objId = parseInt(ev.target.dataset["idx"]);
-      obj = this.objects[objId];
-      editorEl.textContent = JSON.stringify(obj, "", "  ");
+      this.currentObjectId = parseInt(ev.target.dataset["idx"]);
+      this.currentObject = this.objects[this.currentObjectId];
+      editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
       editorEl.focus();
     });
     this.steps.appendChild(objectListEl);
@@ -526,6 +554,23 @@ class Canvas {
         default:
           console.error("unknown object type", obj.type);
       }
+    }
+
+    if (this.drawMode.value == "edit") {
+      this.context.save();
+      this.context.strokeStyle = "red";
+      let width, height;
+      switch (this.currentObject.type) {
+        case "image":
+          width = this.currentObject.image.width;
+          height = this.currentObject.image.height;
+          break;
+        default:
+          width = 10;
+          height = 10;
+      }
+      this.context.strokeRect(this.currentObject.x, this.currentObject.y, width, height);
+      this.context.restore();
     }
 
     if (this.action == "draw") {
