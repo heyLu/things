@@ -78,9 +78,9 @@ class Canvas {
       el.title = name;
       this.drawMode.appendChild(el);
     };
+    addOption("pan", "👆");
     addOption("paint", "🎨");
-    addOption("pan", "⬆️");
-    addOption("edit", "✏️");
+    addOption("edit", "🔧");
     addOption("text", "🔡");
 
     this.undo = document.createElement("button")
@@ -252,7 +252,11 @@ class Canvas {
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
             this.path = new SVGPath2D(pos.x, pos.y, this.scale);
           } else if (ev.button == 0 && this.drawMode.value == "pan") {
-            action = "move";
+            if (this.currentObject) {
+              action = "edit";
+            } else {
+              action = "move";
+            }
           } else if (ev.button == 0 && this.drawMode.value == "text") {
             action = "text";
           }
@@ -300,9 +304,47 @@ class Canvas {
       let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
       switch (this.action) {
         case "move":
-          this.moveBy(ev.offsetX, ev.offsetY);
+          if (this.lastEv.offsetX - ev.offsetX == 0 && this.lastEv.offsetY - ev.offsetY == 0) {
+            this.currentObject = null;
+            this.currentObjectId = null;
+            this.editorEl.value = "";
+            this.editorEl.disabled = "disabled";
+
+            let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+            for (let objId in this.objects) {
+              let obj = this.objects[objId];
+              // TODO: fix selecting fonts wrong (let objects choose if they contain something?)
+              if (pos.x >= obj.x && pos.x <= obj.x + obj.width && pos.y >= obj.y && pos.y <= obj.y + obj.height) {
+                console.log("select", obj);
+
+                this.currentObject = obj;
+                this.currentObjectId = objId;
+
+                this.editorEl.value = JSON.stringify(obj, "", "  ");
+                this.editorEl.disabled = "";
+                break;
+              }
+            }
+
+            window.requestAnimationFrame(() => this.draw());
+
+            this.action = null;
+            this.lastEv = null;
+          } else {
+            this.moveBy(ev.offsetX, ev.offsetY);
+          }
           break;
         case "edit":
+          if (this.lastEv.offsetX - ev.offsetX == 0 && this.lastEv.offsetY - ev.offsetY == 0) {
+            // unselect
+            this.currentObject = null;
+            this.currentObjectId = null;
+            this.editorEl.value = "";
+            this.editorEl.disabled = "disabled";
+            window.requestAnimationFrame(() => this.draw());
+            break;
+          }
+
           this.currentObject.x = pos.x;
           this.currentObject.y = pos.y;
 
@@ -462,23 +504,23 @@ class Canvas {
       });
     });
 
-    this.currentObject = this.objects.at(-1);
-    this.currentObjectId = this.objects.length - 1;
-    let editorEl = document.createElement("textarea");
-    editorEl.id = "editor";
-    editorEl.rows = "15";
-    editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
-    editorEl.addEventListener("input", debounce((ev) => {
+    this.currentObject = null;
+    this.currentObjectId = null;
+    this.editorEl = document.createElement("textarea");
+    this.editorEl.id = "editor";
+    this.editorEl.rows = "15";
+    this.editorEl.disabled = "disabled";
+    this.editorEl.addEventListener("input", debounce((ev) => {
       // TODO: support undo here as well?
       try {
-        this.objects[this.currentObjectId] = this.prepareObject(JSON.parse(editorEl.value));
+        this.objects[this.currentObjectId] = this.prepareObject(JSON.parse(this.editorEl.value));
         window.requestAnimationFrame(() => this.draw());
         this.save();
       } catch (err) {
         console.error(err);
       }
     }, 50));
-    this.steps.appendChild(editorEl);
+    this.steps.appendChild(this.editorEl);
 
     let objectListEl = document.createElement("ul");
     objectListEl.style = "list-style-type: none; padding: 0; margin: 0; max-width: 10em; word-wrap: break-word;";
@@ -493,8 +535,8 @@ class Canvas {
     objectListEl.addEventListener("click", (ev) => {
       this.currentObjectId = parseInt(ev.target.dataset["idx"]);
       this.currentObject = this.objects[this.currentObjectId];
-      editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
-      editorEl.focus();
+      this.editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
+      this.editorEl.focus();
     });
     this.steps.appendChild(objectListEl);
 
@@ -601,11 +643,24 @@ class Canvas {
         default:
           console.error("unknown object type", obj.type);
       }
+
+      if (obj === this.currentObject) {
+        this.context.save();
+        this.context.strokeStyle = "blue";
+        this.context.lineWidth = 1 / this.scale;
+        if (this.currentObject.type == "text") {
+          this.context.strokeRect(this.currentObject.x, this.currentObject.y - (this.currentObject.height || 10), this.currentObject.width || 10, this.currentObject.height || 10);
+        } else {
+          this.context.strokeRect(this.currentObject.x, this.currentObject.y, this.currentObject.width || 10, this.currentObject.height || 10);
+        }
+        this.context.restore();
+      }
     }
 
     if (this.drawMode.value == "edit") {
       this.context.save();
       this.context.strokeStyle = "red";
+      this.context.lineWidth = 1 / this.scale;
       if (this.currentObject.type == "text") {
         this.context.strokeRect(this.currentObject.x, this.currentObject.y - (this.currentObject.height || 10), this.currentObject.width || 10, this.currentObject.height || 10);
       } else {
