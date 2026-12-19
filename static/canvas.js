@@ -226,7 +226,7 @@ class Canvas {
         this.path.lineTo(pos.x, pos.y);
       }
 
-      if (this.action == "edit") {
+      if (this.action == "edit" && this.currentObject) {
         let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
         this.currentObject.x = pos.x;
         this.currentObject.y = pos.y;
@@ -369,6 +369,8 @@ class Canvas {
         case "text":
           this.objects.push({type: "text", x: pos.x, y: pos.y, text: this.textParameters[0].value, font: this.textParameters[1].value});
           this.save()
+
+          window.requestAnimationFrame(() => this.draw());
 
           this.action = null;
           break;
@@ -536,6 +538,7 @@ class Canvas {
       this.currentObjectId = parseInt(ev.target.dataset["idx"]);
       this.currentObject = this.objects[this.currentObjectId];
       this.editorEl.textContent = JSON.stringify(this.currentObject, "", "  ");
+      this.editorEl.disabled = "";
       this.editorEl.focus();
     });
     this.steps.appendChild(objectListEl);
