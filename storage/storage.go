@@ -29,12 +29,12 @@ type Rows interface {
 }
 
 type Metadata struct {
-	Namespace    string
-	Kind         string
-	Tags         []string
-	DateCreated  time.Time
-	DateModified time.Time
-	ID           int64
+	Namespace    string    `json:"namespace"`
+	Kind         string    `json:"kind"`
+	Tags         []string  `json:"tags"`
+	DateCreated  time.Time `json:"date_created"`
+	DateModified time.Time `json:"date_modified"`
+	ID           int64     `json:"id"`
 }
 
 func NewDBStorage(ctx context.Context, dsn string) (Storage, error) {
@@ -79,7 +79,7 @@ func (dbs *dbStorage) Close() error {
 // v2 sketch
 
 func (dbs *dbStorage) Find(ctx context.Context, namespace string, id any) (*Row, error) {
-	query := "SELECT namespace, kind, id, summary, content, ref, number, float, bool, time, jsonb(fields_json), tags, date_created, date_modified FROM things_v2 WHERE namespace = ? and id = ?"
+	query := "SELECT namespace, kind, id, summary, content, ref, number, float, bool, time, fields_json, tags, date_created, date_modified FROM things_v2 WHERE namespace = ? and id = ?"
 	rows, err := dbs.db.QueryContext(ctx, query, namespace, id)
 	if err != nil {
 		return nil, err
@@ -119,11 +119,12 @@ func Match(field string, val string) Condition {
 
 func (dbs *dbStorage) Query(ctx context.Context, namespace string, conditions ...Condition) (Rows, error) {
 	var query strings.Builder
-	query.WriteString("SELECT namespace, kind, id, summary, content, ref, number, float, bool, time, jsonb(fields_json), tags, date_created, date_modified FROM things_v2 WHERE namespace = ?")
+	query.WriteString("SELECT namespace, kind, id, summary, content, ref, number, float, bool, time, fields_json, tags, date_created, date_modified FROM things_v2 WHERE namespace = ?")
 	queryArgs := []any{namespace}
 
 	for _, condition := range conditions {
-		query.WriteString(" AND " + condition.expr)
+		query.WriteString(" AND ")
+		query.WriteString(condition.expr)
 		args := condition.args
 		if len(args) > 0 {
 			queryArgs = append(queryArgs, args...)
@@ -219,6 +220,16 @@ func (dbs *dbStorage) Update(ctx context.Context, row *Row) error {
 		queryArgs = append(queryArgs, row.Bool)
 	}
 
+	if len(row.Fields) > 0 {
+		fieldJSON, err := json.Marshal(row.Fields)
+		if err != nil {
+			return fmt.Errorf("invalid json: %w", err)
+		}
+
+		query += ", fields_json = json_patch(IFNULL(fields_json, '{}'), ?)"
+		queryArgs = append(queryArgs, fieldJSON)
+	}
+
 	query += " WHERE namespace = ? AND kind = ? AND id = ?"
 	queryArgs = append(queryArgs, row.Namespace, row.Kind, row.ID)
 
@@ -256,15 +267,15 @@ func tagsFromString(s string) []string {
 type Row struct {
 	Metadata
 
-	Summary string
-	Content sql.NullString
-	Ref     sql.NullString
-	Number  sql.NullInt64
-	Float   sql.NullFloat64
-	Bool    sql.NullBool
-	Time    sql.NullTime
+	Summary string          `json:"summary"`
+	Content sql.NullString  `json:"content"`
+	Ref     sql.NullString  `json:"ref"`
+	Number  sql.NullInt64   `json:"number"`
+	Float   sql.NullFloat64 `json:"float"`
+	Bool    sql.NullBool    `json:"bool"`
+	Time    sql.NullTime    `json:"time"`
 
-	Fields map[string]any
+	Fields map[string]any `json:"fields"`
 }
 
 func (dbr *dbRows) Scan(row *Row) error {
@@ -288,11 +299,15 @@ func (dbr *dbRows) Scan(row *Row) error {
 
 	row.Tags = strings.Split(tags, ",")
 	if fieldsRaw != nil {
-		fields, ok := fieldsRaw.(map[string]any)
+		fields, ok := fieldsRaw.(string)
 		if !ok {
-			return fmt.Errorf("invalid 'fields': %#v", fields)
+			return fmt.Errorf("invalid 'fields': %#v (expected []byte)", fieldsRaw)
 		}
-		row.Fields = fields
+
+		err = json.Unmarshal([]byte(fields), &row.Fields)
+		if err != nil {
+			return fmt.Errorf("invalid 'fields': could not parse json: %w", err)
+		}
 	}
 
 	return nil

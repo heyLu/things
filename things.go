@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -357,6 +358,11 @@ func (t *Things) renderList(ctx context.Context, hndl handler.Handler, namespace
 }
 
 func (t *Things) HandleEdit(w http.ResponseWriter, req *http.Request) {
+	if req.Header.Get("Content-Type") == "application/json" {
+		t.handleEditJSON(w, req)
+		return
+	}
+
 	err := req.ParseForm()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -400,6 +406,43 @@ func (t *Things) HandleEdit(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusSeeOther)
 }
 
+func (t *Things) handleEditJSON(w http.ResponseWriter, req *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(req, "id"), 10, 64)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	row := storage.Row{
+		Metadata: storage.Metadata{
+			Namespace: chi.URLParam(req, "namespace"),
+			Kind:      chi.URLParam(req, "kind"),
+			ID:        id,
+		},
+	}
+
+	var data storage.Row
+	dec := json.NewDecoder(req.Body)
+
+	err = dec.Decode(&data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	row.Fields = data.Fields
+
+	err = t.storage.Update(req.Context(), &row)
+	if err != nil {
+		log.Println(err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Location", req.URL.Path)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
 func (t *Things) HandleFind(w http.ResponseWriter, req *http.Request) {
 	row, err := t.storage.Find(req.Context(), chi.URLParam(req, "namespace"), chi.URLParam(req, "id"))
 	if err != nil {
@@ -409,6 +452,15 @@ func (t *Things) HandleFind(w http.ResponseWriter, req *http.Request) {
 		}
 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if req.Header.Get("Accept") == "application/json" {
+		enc := json.NewEncoder(w)
+		err = enc.Encode(row)
+		if err != nil {
+			log.Printf("failed to render json: %s", err)
+		}
 		return
 	}
 
