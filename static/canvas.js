@@ -55,6 +55,8 @@ class Canvas {
     this.action = null;
     this.lastEv = null;
     this.path = null;
+    this.lastOffsetX = 0;
+    this.lastOffsetY = 0;
 
     this.evCache = [];
     this.startDiff = -1;
@@ -181,7 +183,6 @@ class Canvas {
         obj.image.addEventListener("load", () => {
           obj.width = obj.image.width;
           obj.height = obj.image.height;
-          console.log(obj.width, obj.height);
           window.requestAnimationFrame(() => this.draw());
         });
         break;
@@ -210,6 +211,10 @@ class Canvas {
     }, 7);
 
     this.canvas.addEventListener("pointermove", (ev) => {
+      // for paste
+      this.lastOffsetX = ev.offsetX;
+      this.lastOffsetY = ev.offsetY;
+
       const index = this.evCache.findIndex(
         (cachedEv) => cachedEv.pointerId === ev.pointerId,
       );
@@ -239,7 +244,6 @@ class Canvas {
         if (this.startDiff == -1) {
           this.startDiff = curDiff;
         }
-
       }
 
       if (this.action == "draw") {
@@ -336,8 +340,6 @@ class Canvas {
               let obj = this.objects[objId];
               // TODO: fix selecting fonts wrong (let objects choose if they contain something?)
               if (pos.x >= obj.x && pos.x <= obj.x + obj.width && pos.y >= obj.y && pos.y <= obj.y + obj.height) {
-                console.log("select", obj);
-
                 this.currentObject = obj;
                 this.currentObjectId = objId;
 
@@ -429,29 +431,25 @@ class Canvas {
       for (let item of items) {
         if (item.type == "text/uri-list" || item.type == "text/plain") {
           item.getAsString((data) => {
-            console.log("adding item", data);
-            let image = document.createElement("img")
-            image.src = data;
             let pos = this.pixelToWorld(offsetX, offsetY);
-            this.objects.push({type: "image", x: pos.x, y: pos.y, image: image, image_source: data});
+            this.objects.push(this.prepareObject({type: "image", x: pos.x, y: pos.y, image_source: data}));
             added = true;
-            window.requestAnimationFrame(() => this.draw());
           });
-        }
-        try {
-          let file = item.getAsFile();
-          console.log("adding file", file);
-          let image = await window.createImageBitmap(file);
-          let pos = this.pixelToWorld(offsetX, offsetY);
-          this.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
-          added = true;
-          window.requestAnimationFrame(() => this.draw());
-        } catch(err) {
-          console.error(err, item);
+        } else {
+          try {
+            let file = item.getAsFile();
+            let image = await window.createImageBitmap(file);
+            let pos = this.pixelToWorld(offsetX, offsetY);
+            this.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
+            added = true;
+          } catch(err) {
+            console.error(err, item);
+          }
         }
       }
       if (added) {
         this.save();
+        window.requestAnimationFrame(() => this.draw());
       }
     }
 
@@ -478,12 +476,16 @@ class Canvas {
       // }
     });
 
-    // window.addEventListener("paste", async(ev) => { // FIXME: correct parent?
-    //   // ev.preventDefault();
-    //   console.log("paste", ev, this.action, this.lastEv, this);
+    this.canvas.addEventListener("auxclick", (ev) => {
+      ev.preventDefault();
+    })
 
-    //   addElement.bind(this)(ev.offsetX, ev.offsetY, ev.clipboardData.items);
-    // });
+    document.addEventListener("paste", async(ev) => { // FIXME: correct parent?
+      ev.preventDefault();
+      console.log("paste", ev, this.action, this.lastEv, this);
+
+      addElement.bind(this)(this.lastOffsetX, this.lastOffsetY, ev.clipboardData.items);
+    });
 
     this.saveButton.addEventListener("click", async (ev) => {
       this.status.textContent = "⏳";
