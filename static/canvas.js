@@ -120,7 +120,7 @@ class Canvas {
     this.canvasStyle = document.createElement("style");
     this.canvasStyle.textContent = `
       details {
-        position: fixed;
+        position: absolute;
         top: 5em;
         right: 0;
         padding: 0.5ex;

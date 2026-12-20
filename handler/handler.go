@@ -17,6 +17,7 @@ import (
 var All = Handlers([]Handler{
 	// TODO: bookmark <url> note
 	ReminderHandler{},
+	CanvasHandler{},
 	TrackHandler{},
 	NoteHandler{},
 	LaterHandler{},
