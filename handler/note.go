@@ -24,7 +24,10 @@ func (nh NoteHandler) Parse(input string) (Thing, error) {
 	if idx == -1 {
 		idx = len(input)
 	}
-	summary := input[idx+1:]
+	var summary string
+	if len(input) > idx+1 {
+		summary = input[idx+1:]
+	}
 
 	note := Note{
 		Row: &storage.Row{
