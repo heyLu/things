@@ -422,6 +422,8 @@ class Canvas {
           console.error(`unknown action ${this.action}`);
       }
 
+      this.evCache = []; // prevent invalid zooming (mouse leave + reenter "=" two events in here and thus zooming)
+
       window.requestAnimationFrame(() => this.draw(ev));
     });
 
