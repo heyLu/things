@@ -63,8 +63,8 @@ class Canvas {
 
     this.worldPos = {x: 0, y: 0};
     this.pixelPos = {
-      offsetX: this.canvas.width / 2,
-      offsetY: this.canvas.height / 2,
+      offsetX: 0,
+      offsetY: 0,
     };
     this.scale = 1;
 
@@ -206,7 +206,14 @@ class Canvas {
   setupEvents() {
     let factor = 1.0;
     let scheduleScale = debounce(() => {
+      const scalePosX = (this.pixelPos.offsetX) / this.scale;
+      const scalePosY = (this.pixelPos.offsetY) / this.scale;
+
       this.scale *= factor;
+
+      this.pixelPos.offsetX = scalePosX * this.scale;
+      this.pixelPos.offsetY = scalePosY * this.scale;
+
       window.requestAnimationFrame(() => this.draw());
     }, 7);
 
@@ -605,8 +612,8 @@ class Canvas {
 
   pixelToWorld(x, y) {
     return {
-      x: (x - this.pixelPos.offsetX)/this.scale,
-      y: (y - this.pixelPos.offsetY)/this.scale,
+      x: (x - (this.canvas.width/2 + this.pixelPos.offsetX))/this.scale,
+      y: (y - (this.canvas.height/2 + this.pixelPos.offsetY))/this.scale,
     };
   }
 
@@ -625,7 +632,7 @@ class Canvas {
     }
 
     this.context.save();
-    this.context.translate(this.pixelPos.offsetX - offsetX, this.pixelPos.offsetY - offsetY);
+    this.context.translate(this.canvas.width/2 + this.pixelPos.offsetX - offsetX, this.canvas.height/2 + this.pixelPos.offsetY - offsetY);
 
     this.context.scale(this.scale, this.scale);
 
