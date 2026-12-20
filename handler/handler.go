@@ -143,7 +143,8 @@ var commonFuncs = template.FuncMap{
 
 var commonTemplates = template.Must(template.New("").Funcs(commonFuncs).Parse(`
 {{ define "thing" }}
-<section class="thing {{ .Kind }}">
+{{ $url := print "/" .Namespace "/" .Kind "/" .ID }}
+<section class="thing {{ .Kind }}" data-id="{{ .ID }}" data-url="{{ $url }}">
 	<div class="content">
 	{{ template "content" . }}
 	</div>
@@ -151,7 +152,7 @@ var commonTemplates = template.Must(template.New("").Funcs(commonFuncs).Parse(`
 	<footer class="meta">
 		<div class="kind"><em>{{ .Kind }}</em></div>
 
-		<a href="/{{ .Namespace }}/{{ .Kind }}/{{ .ID }}"><time class="date-created" time="{{ .DateCreated }}" title="{{ .DateCreated }}">{{ .DateCreated.Format "2006-01-02 15:04:05" }}</time></a>
+		<a href="{{ $url }}"><time class="date-created" time="{{ .DateCreated }}" title="{{ .DateCreated }}">{{ .DateCreated.Format "2006-01-02 15:04:05" }}</time></a>
 		{{ if (gt .DateModified.Unix 0) }}
 			<time class="date-modified" time="{{ .DateModified }}" title="{{ .DateModified}}">{{ .DateModified.Format "2006-01-02 15:04:05" }}</time>
 		{{ end }}

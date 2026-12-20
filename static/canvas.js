@@ -26,6 +26,22 @@ class Canvas {
   constructor(canvas, controls, window = null) {
     this.canvas = canvas;
 
+    this.id = null;
+    this.objectURL = null;
+    for (let el = this.canvas; el != null; el = el.parentElement) {
+      if (el.dataset.hasOwnProperty("id")) {
+        this.id = el.dataset["id"];
+        this.objectURL = el.dataset["url"];
+        break;
+      }
+    }
+    if (this.id == null) {
+      throw new Error("could not find data-id property");
+    }
+    if (this.objectURL == null) {
+      throw new Error("could not find data-url property");
+    }
+
     if (window) {
       this.canvas.width = window.innerWidth;
       this.canvas.height = window.innerHeight;
@@ -54,8 +70,8 @@ class Canvas {
 
     this.objects = [];
     this.redoObjects = [];
-    if (localStorage.hasOwnProperty("objects")) {
-      let oldObjects = JSON.parse(localStorage.getItem("objects"));
+    if (localStorage.hasOwnProperty(`objects-${this.id}`)) {
+      let oldObjects = JSON.parse(localStorage.getItem(`objects-${this.id}`));
       for (let obj of oldObjects) {
         try {
           this.objects.push(this.prepareObject(obj));
@@ -64,6 +80,7 @@ class Canvas {
         }
       }
     }
+    setTimeout(async () => this.load(), 1);
 
     this.controls = controls;
 
@@ -82,6 +99,10 @@ class Canvas {
     addOption("paint", "🎨");
     addOption("edit", "🔧");
     addOption("text", "🔡");
+
+    this.status = document.createElement("span");
+    this.saveButton = document.createElement("button");
+    this.saveButton.textContent = "💾";
 
     this.undo = document.createElement("button")
     this.undo.disabled = this.objects.length == 0 ? "disabled" : "";
@@ -138,7 +159,7 @@ class Canvas {
       }
     `;
 
-    for (let el of [this.debugInfo, this.undo, this.redo, this.drawMode, this.fullscreen, this.parameters, this.steps, this.canvasStyle]) {
+    for (let el of [this.debugInfo, this.status, this.saveButton, this.undo, this.redo, this.drawMode, this.fullscreen, this.parameters, this.steps, this.canvasStyle]) {
       this.controls.appendChild(el);
       this.controls.appendChild(document.createTextNode(" "));
     }
@@ -348,7 +369,7 @@ class Canvas {
           this.currentObject.x = pos.x;
           this.currentObject.y = pos.y;
 
-          this.save();
+          this.saveLocal();
 
           this.action = "";
           break;
@@ -360,7 +381,7 @@ class Canvas {
           }
           this.undo.disabled = "";
 
-          this.save();
+          this.saveLocal();
 
           this.path = null;
           this.action = null;
@@ -368,7 +389,7 @@ class Canvas {
           break;
         case "text":
           this.objects.push({type: "text", x: pos.x, y: pos.y, text: this.textParameters[0].value, font: this.textParameters[1].value});
-          this.save()
+          this.saveLocal()
 
           window.requestAnimationFrame(() => this.draw());
 
@@ -464,13 +485,19 @@ class Canvas {
     //   addElement.bind(this)(ev.offsetX, ev.offsetY, ev.clipboardData.items);
     // });
 
+    this.saveButton.addEventListener("click", async (ev) => {
+      this.status.textContent = "⏳";
+      await this.saveRemote();
+      this.status.textContent = "";
+    })
+
     this.undo.addEventListener("click", (_) => {
       let undone = this.objects.pop();
       if (undone) {
         this.redoObjects.push(undone);
         this.redo.disabled = "";
 
-        this.save();
+        this.saveLocal();
       }
 
       if (this.objects.length == 0) {
@@ -485,7 +512,7 @@ class Canvas {
       if (redone) {
         this.objects.push(redone);
         this.undo.disabled = "";
-        this.save();
+        this.saveLocal();
       }
 
       if (this.redoObjects.length == 0) {
@@ -517,7 +544,7 @@ class Canvas {
       try {
         this.objects[this.currentObjectId] = this.prepareObject(JSON.parse(this.editorEl.value));
         window.requestAnimationFrame(() => this.draw());
-        this.save();
+        this.saveLocal();
       } catch (err) {
         console.error(err);
       }
@@ -697,9 +724,53 @@ class Canvas {
     this.context.fillText(text, this.canvas.width - textSize.width, this.canvas.height - textSize.actualBoundingBoxAscent);    
   }
 
-  save() {
-    localStorage.setItem("objects", JSON.stringify(this.objects));
+  saveLocal() {
+    localStorage.setItem(`objects-${this.id}`, JSON.stringify(this.objects));
   }
+
+  async saveRemote() {
+    let req = new Request(this.objectURL, {
+      method: 'POST',
+      body: JSON.stringify({
+        'fields': {
+          'objects': this.objects,
+        },
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      }
+    });
+
+    let resp = await fetch(req);
+    if (resp.status != 200) {
+      throw new Error("could not save");
+    }
+
+    return resp;
+  }
+
+  async load() {
+    let req = new Request(this.objectURL, {
+      headers: {
+        'Accept': 'application/json',
+      }
+    });
+
+    let resp = await fetch(req);
+    if (resp.status != 200) {
+      throw new Error(`could not load: ${resp.status} ${resp.statusText}`);
+    }
+
+    let json = await resp.json();
+    if (json["fields"]["objects"].length > 0) {
+      this.objects = [];
+      for (let obj of json["fields"]["objects"]) {
+        this.objects.push(this.prepareObject(obj));
+      }
+    }
+
+    window.requestAnimationFrame(() => this.draw());
+  } 
 }
 
 function debounce(func, timeout = 300){

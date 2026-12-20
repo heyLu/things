@@ -456,11 +456,14 @@ func (t *Things) HandleFind(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if req.Header.Get("Accept") == "application/json" {
+		w.Header().Add("Content-Type", "application/json")
+
 		enc := json.NewEncoder(w)
 		err = enc.Encode(row)
 		if err != nil {
 			log.Printf("failed to render json: %s", err)
 		}
+
 		return
 	}
 
