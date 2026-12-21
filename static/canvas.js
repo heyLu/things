@@ -685,29 +685,33 @@ class Canvas {
     this.context.restore();
 
     for (let obj of this.objects) {
-      switch (obj.type) {
-        case "rect":
-          this.context.fillRect(obj.x, obj.y, obj.width, obj.height);
-          break;
-        case "path":
-          this.context.save();
-          this.context.lineWidth = 1 / obj.path.scale;
-          this.context.stroke(obj.path);
-          this.context.restore();
-          break;
-        case "image":
-          this.context.drawImage(obj.image, obj.x, obj.y);
-          break;
-        case "text":
-          this.context.save();
-          if (obj.font) {
-            this.context.font = obj.font;
-          }
-          this.context.fillText(obj.text, obj.x, obj.y);
-          this.context.restore();
-          break;
-        default:
-          console.error("unknown object type", obj.type);
+      try {
+        switch (obj.type) {
+          case "rect":
+            this.context.fillRect(obj.x, obj.y, obj.width, obj.height);
+            break;
+          case "path":
+            this.context.save();
+            this.context.lineWidth = 1 / obj.path.scale;
+            this.context.stroke(obj.path);
+            this.context.restore();
+            break;
+          case "image":
+            this.context.drawImage(obj.image, obj.x, obj.y);
+            break;
+          case "text":
+            this.context.save();
+            if (obj.font) {
+              this.context.font = obj.font;
+            }
+            this.context.fillText(obj.text, obj.x, obj.y);
+            this.context.restore();
+            break;
+          default:
+            console.error("unknown object type", obj.type);
+        }
+      } catch (err) {
+        console.error("could not render object", err);
       }
 
       if (obj === this.currentObject) {
