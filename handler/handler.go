@@ -151,7 +151,14 @@ var commonFuncs = template.FuncMap{
 	"pathescape": func(s string) string {
 		return url.PathEscape(strings.ReplaceAll(s, " ", "-"))
 	},
-	"extension": path.Ext,
+	"extension": func(p string) string {
+		ext := path.Ext(p)
+		if len(ext) > 0 {
+			ext = ext[1:]
+		}
+		ext = strings.ToLower(ext)
+		return ext
+	},
 }
 
 var commonTemplates = template.Must(template.New("").Funcs(commonFuncs).Parse(`

@@ -66,7 +66,7 @@ var blobTemplate = template.Must(template.Must(commonTemplates.Clone()).Parse(`
 </header>
 
 {{ $url := print "/" .Namespace "/" .Kind "/" .ID "/raw" }}
-{{ if (eq (extension .Summary) ".png") }}
+{{ if (eq (extension .Summary) "png" "jpg" "jpeg" "gif" "svg" "webp") }}
 <img src="{{ $url }}" />
 {{ else }}
 <details>
