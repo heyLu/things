@@ -1,5 +1,5 @@
 dev:
-	git ls-files -co | entr -c -r go run . -allow-uploads=5978a702b8539a64
+	git ls-files -co --exclude-standard | entr -c -r go run . -allow-uploads=5978a702b8539a64
 
 statics: static/htmx.min.js static/three-dots.svg
 
