@@ -68,6 +68,8 @@ var blobTemplate = template.Must(template.Must(commonTemplates.Clone()).Parse(`
 {{ $url := print "/" .Namespace "/" .Kind "/" .ID "/raw" }}
 {{ if (eq (extension .Summary) "png" "jpg" "jpeg" "gif" "svg" "webp") }}
 <img src="{{ $url }}" />
+{{ else if (eq (extension .Summary) "mp3" "wav" "ogg" "flac") }}
+<audio controls src="{{ $url }}"></audio>
 {{ else }}
 <details>
 {{ .Content.String }}
