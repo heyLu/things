@@ -169,18 +169,19 @@ func (dbs *dbStorage) Insert(ctx context.Context, row *Row) error {
 		timeValue.Valid = true
 	}
 
-	var fieldsJSON []byte
+	var fieldsJSON sql.NullString
 	if row.Fields != nil {
-		var err error
-		fieldsJSON, err = json.Marshal(row.Fields)
+		data, err := json.Marshal(row.Fields)
 		if err != nil {
 			return err
 		}
+		fieldsJSON.Valid = true
+		fieldsJSON.String = string(data)
 	}
 
 	res, err := dbs.db.ExecContext(ctx, `INSERT INTO things_v2 (namespace, kind, id, summary, content, ref, number, float, bool, time, fields_json, tags, date_created, date_modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		row.Namespace, row.Kind, row.ID, row.Summary,
-		row.Content, row.Ref, row.Number, row.Float, row.Bool, timeValue, string(fieldsJSON),
+		row.Content, row.Ref, row.Number, row.Float, row.Bool, timeValue, fieldsJSON,
 		strings.Join(tags, ","), row.DateCreated.Unix(), row.DateModified.Unix(),
 	)
 	if err != nil {
