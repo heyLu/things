@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 	"time"
@@ -150,7 +151,7 @@ func (dbs *dbStorage) Insert(ctx context.Context, row *Row) error {
 		return fmt.Errorf("summary cannot be empty")
 	}
 
-	row.ID = time.Now().Unix()
+	row.ID = time.Now().Unix()*1000 + rand.Int63n(1000)
 	row.DateCreated = time.Now().UTC().Truncate(time.Second)
 
 	tags := row.Tags
