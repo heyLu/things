@@ -81,7 +81,9 @@ func main() {
 		namespaceRouter.Get("/{kind}", things.HandleList)
 
 		namespaceRouter.Get("/{kind}/{id}", things.HandleFind)
+		namespaceRouter.Get("/{kind}/{id}/{slug}", things.HandleFind)
 		namespaceRouter.Post("/{kind}/{id}", things.HandleEdit)
+		namespaceRouter.Post("/{kind}/{id}/{slug}", things.HandleEdit)
 	})
 
 	router.Get("/{kind}", func(w http.ResponseWriter, req *http.Request) {

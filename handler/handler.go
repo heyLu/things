@@ -7,6 +7,7 @@ import (
 	"html"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/heyLu/lp/go/things/storage"
@@ -139,11 +140,21 @@ var commonFuncs = template.FuncMap{
 	"add": func(a, b int) int {
 		return a + b
 	},
+	"shorten": func(s string, maxLength int) string {
+		if len(s) <= maxLength {
+			return s
+		}
+		return s[0:maxLength] + "…"
+	},
+	"pathescape": func(s string) string {
+		return url.PathEscape(strings.ReplaceAll(s, " ", "-"))
+	},
 }
 
 var commonTemplates = template.Must(template.New("").Funcs(commonFuncs).Parse(`
 {{ define "thing" }}
 {{ $url := print "/" .Namespace "/" .Kind "/" .ID }}
+{{ if (ne .Summary "") }}{{ $url = print $url "/" (shorten .Summary 30 | pathescape) }}{{ end }}
 <section class="thing {{ .Kind }}" data-id="{{ .ID }}" data-url="{{ $url }}">
 	<div class="content">
 	{{ template "content" . }}
