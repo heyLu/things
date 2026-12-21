@@ -471,7 +471,18 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	w.Write([]byte(`{"status": "ok"}`))
+	resp := struct {
+		ID     int64  `json:"id"`
+		Status string `json:"status"`
+	}{
+		ID:     row.ID,
+		Status: "ok",
+	}
+	enc := json.NewEncoder(w)
+	err = enc.Encode(resp)
+	if err != nil {
+		log.Printf("could not write response: %s", err)
+	}
 }
 
 func (t *Things) HandleEdit(w http.ResponseWriter, req *http.Request) {

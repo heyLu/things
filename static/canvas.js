@@ -447,9 +447,34 @@ class Canvas {
         } else {
           try {
             let file = item.getAsFile();
-            let image = await window.createImageBitmap(file);
+
+            let formData = new FormData();
+            formData.append('file', file);
+            formData.append('thing', JSON.stringify({
+              fields: {
+                'belongs-to': this.id,
+              }
+            }));
+
+            let namespace = this.objectURL.split("/")[1];
+            let req = new Request(`/${namespace}/blob`, {
+              method: 'POST',
+              body: formData,
+            })
+            let resp = await fetch(req);
+            if (resp.status != 200) {
+              console.error("could not upload", resp.status, await resp.text());
+              break;
+            }
+
+            let data = await resp.json();
+            if (!data['id']) {
+              console.error("invalid data", data);
+              break;
+            }
+
             let pos = this.pixelToWorld(offsetX, offsetY);
-            this.objects.push({type: "image", x: pos.x, y: pos.y, image: image});
+            this.objects.push(this.prepareObject({type: "image", x: pos.x, y: pos.y, image_source: `/${namespace}/blob/${data['id']}/raw`}));
             added = true;
           } catch(err) {
             console.error(err, item);
@@ -457,7 +482,7 @@ class Canvas {
         }
       }
       if (added) {
-        this.save();
+        this.saveLocal();
         window.requestAnimationFrame(() => this.draw());
       }
     }
