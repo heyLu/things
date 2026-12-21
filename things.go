@@ -635,7 +635,8 @@ func (t *Things) HandleFindRaw(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	w.Write([]byte(row.Content.String))
+	r := strings.NewReader(row.Content.String)
+	_, _ = io.Copy(w, r)
 }
 
 var NamespaceKey struct{}
