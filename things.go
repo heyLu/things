@@ -28,6 +28,8 @@ import (
 var settings struct {
 	Addr   string
 	DBPath string
+
+	AllowUploads string
 }
 
 //go:embed static
@@ -36,6 +38,7 @@ var staticFS embed.FS
 func main() {
 	flag.StringVar(&settings.Addr, "addr", "localhost:5000", "Address to listen on")
 	flag.StringVar(&settings.DBPath, "db-path", "things.db", "Path to db file")
+	flag.StringVar(&settings.AllowUploads, "allow-uploads", "", "Namespaces that are allowed to upload files")
 	flag.Parse()
 
 	dbStorage, err := storage.NewDBStorage(context.Background(), "file:"+settings.DBPath)
@@ -365,7 +368,11 @@ func (t *Things) renderList(ctx context.Context, hndl handler.Handler, namespace
 }
 
 func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
-	var row storage.Row
+	if !strings.Contains(settings.AllowUploads, chi.URLParam(req, "namespace")) {
+		log.Printf("uploads not allowed for %q", chi.URLParam(req, "namespace"))
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
 
 	contentType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
 	if err != nil {
@@ -373,6 +380,7 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	var row storage.Row
 	switch contentType {
 	case "application/json":
 		dec := json.NewDecoder(req.Body)
