@@ -122,6 +122,10 @@ section.thing .content > p:last-child {
   margin-bottom: 0;
 }
 
+section.thing img {
+  max-width: 100%;
+}
+
 @media (min-width: 50em) {
   body {
     align-items: center;

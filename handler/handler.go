@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 
 	"github.com/heyLu/lp/go/things/storage"
@@ -18,6 +19,7 @@ import (
 var All = Handlers([]Handler{
 	// TODO: bookmark <url> note
 	ReminderHandler{},
+	BlobHandler{},
 	CanvasHandler{},
 	TrackHandler{},
 	NoteHandler{},
@@ -149,6 +151,7 @@ var commonFuncs = template.FuncMap{
 	"pathescape": func(s string) string {
 		return url.PathEscape(strings.ReplaceAll(s, " ", "-"))
 	},
+	"extension": path.Ext,
 }
 
 var commonTemplates = template.Must(template.New("").Funcs(commonFuncs).Parse(`

@@ -9,7 +9,9 @@ import (
 	"flag"
 	"fmt"
 	"html"
+	"io"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -79,9 +81,12 @@ func main() {
 		namespaceRouter.Post("/thing", things.HandleThing)
 
 		namespaceRouter.Get("/{kind}", things.HandleList)
+		namespaceRouter.Post("/{kind}", things.HandleCreate)
 
 		namespaceRouter.Get("/{kind}/{id}", things.HandleFind)
 		namespaceRouter.Get("/{kind}/{id}/{slug}", things.HandleFind)
+		namespaceRouter.Get("/{kind}/{id}/raw", things.HandleFindRaw)
+		namespaceRouter.Get("/{kind}/{id}/{slug}/raw", things.HandleFindRaw)
 		namespaceRouter.Post("/{kind}/{id}", things.HandleEdit)
 		namespaceRouter.Post("/{kind}/{id}/{slug}", things.HandleEdit)
 	})
@@ -359,6 +364,108 @@ func (t *Things) renderList(ctx context.Context, hndl handler.Handler, namespace
 	return handler.ListRenderer(res), nil
 }
 
+func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
+	var row storage.Row
+
+	contentType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	switch contentType {
+	case "application/json":
+		dec := json.NewDecoder(req.Body)
+		err := dec.Decode(&row)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	case "multipart/form-data":
+		r, err := req.MultipartReader()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		var fileName string
+		var fileContent []byte
+		fileHeaders := map[string]string{}
+
+		part, err := r.NextPart()
+		for err != io.EOF {
+			switch part.FormName() {
+			case "file":
+				fileContent, err = io.ReadAll(part)
+				if err != nil {
+					err = fmt.Errorf("file read all: %w", err)
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+
+				for k, v := range part.Header {
+					if k == "Content-Disposition" {
+						continue
+					}
+
+					fileHeaders[strings.ToLower(k)] = strings.Join(v, ", ")
+				}
+
+				fileName = part.FileName()
+			case "thing":
+				dec := json.NewDecoder(part)
+				err = dec.Decode(&row)
+				if err != nil {
+					err = fmt.Errorf("thing json decode: %w", err)
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+			default:
+				http.Error(w, fmt.Sprintf("unknown part %q", part.FormName()), http.StatusBadRequest)
+				return
+			}
+
+			part, err = r.NextPart()
+		}
+
+		if row.Summary == "" {
+			row.Summary = fileName
+		} else {
+			if row.Fields == nil {
+				row.Fields = map[string]any{}
+			}
+			row.Fields["file-name"] = fileName
+		}
+		row.Content.Valid = true
+		row.Content.String = string(fileContent)
+
+		row.NoGuessTags = true // content is binary, no guessing!
+
+		if row.Fields == nil && len(fileHeaders) > 0 {
+			row.Fields = map[string]any{}
+		}
+		for k, v := range fileHeaders {
+			row.Fields[k] = v
+		}
+	default:
+		http.Error(w, fmt.Sprintf("unsupported content-type: %q", req.Header.Get("Content-Type")), http.StatusBadRequest)
+		return
+	}
+
+	row.Metadata.Namespace = chi.URLParam(req, "namespace")
+	row.Metadata.Kind = chi.URLParam(req, "kind")
+
+	row.DateCreated = time.Now()
+
+	err = t.storage.Insert(req.Context(), &row)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Write([]byte(`{"status": "ok"}`))
+}
+
 func (t *Things) HandleEdit(w http.ResponseWriter, req *http.Request) {
 	if req.Header.Get("Content-Type") == "application/json" {
 		t.handleEditJSON(w, req)
@@ -495,6 +602,21 @@ func (t *Things) HandleFind(w http.ResponseWriter, req *http.Request) {
 	})
 
 	pageWithContent(w, req, "", renderer)
+}
+
+func (t *Things) HandleFindRaw(w http.ResponseWriter, req *http.Request) {
+	row, err := t.storage.Find(req.Context(), chi.URLParam(req, "namespace"), chi.URLParam(req, "id"))
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Write([]byte(row.Content.String))
 }
 
 var NamespaceKey struct{}

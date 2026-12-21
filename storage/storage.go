@@ -155,8 +155,10 @@ func (dbs *dbStorage) Insert(ctx context.Context, row *Row) error {
 
 	tags := row.Tags
 	tags = append(tags, tagsFromString(row.Summary)...)
-	if row.Content.Valid {
-		tags = append(tags, tagsFromString(row.Content.String)...)
+	if !row.NoGuessTags {
+		if row.Content.Valid {
+			tags = append(tags, tagsFromString(row.Content.String)...)
+		}
 	}
 	slices.Sort(tags)
 	tags = slices.Compact(tags)
@@ -178,7 +180,7 @@ func (dbs *dbStorage) Insert(ctx context.Context, row *Row) error {
 
 	res, err := dbs.db.ExecContext(ctx, `INSERT INTO things_v2 (namespace, kind, id, summary, content, ref, number, float, bool, time, fields_json, tags, date_created, date_modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		row.Namespace, row.Kind, row.ID, row.Summary,
-		row.Content, row.Ref, row.Number, row.Float, row.Bool, timeValue, fieldsJSON,
+		row.Content, row.Ref, row.Number, row.Float, row.Bool, timeValue, string(fieldsJSON),
 		strings.Join(tags, ","), row.DateCreated.Unix(), row.DateModified.Unix(),
 	)
 	if err != nil {
@@ -276,6 +278,8 @@ type Row struct {
 	Time    sql.NullTime    `json:"time"`
 
 	Fields map[string]any `json:"fields"`
+
+	NoGuessTags bool `json:"-"`
 }
 
 func (dbr *dbRows) Scan(row *Row) error {

@@ -142,21 +142,21 @@ class Canvas {
 
     this.canvasStyle = document.createElement("style");
     this.canvasStyle.textContent = `
-      details {
+      .canvas details {
         position: absolute;
         top: 5em;
         right: 0;
         padding: 0.5ex;
       }
 
-      details:open {
+      .canvas details:open {
         bottom: 0;
         overflow-y: scroll;
         overflow-x: hidden;
         background-color: rgba(200, 200, 200, 0.2);
       }
 
-      details li:hover {
+      .canvas details li:hover {
         background-color: rgba(200, 200, 200, 0.2);
       }
     `;
