@@ -20,6 +20,7 @@ type Storage interface {
 	Query(ctx context.Context, namespace string, conditions ...Condition) (Rows, error)
 	Insert(ctx context.Context, row *Row) error
 	Update(ctx context.Context, row *Row) error
+	Delete(ctx context.Context, namespace string, id int64) error
 	Close() error
 }
 
@@ -266,6 +267,24 @@ func tagsFromString(s string) []string {
 		}
 	}
 	return tags
+}
+
+func (dbs *dbStorage) Delete(ctx context.Context, namespace string, id int64) error {
+	res, err := dbs.db.ExecContext(ctx, "DELETE FROM things_v2 where namespace = ? AND id = ?", namespace, id)
+	if err != nil {
+		return err
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if n != 1 {
+		return fmt.Errorf("expected %d changes, but %d changes happened", 1, n)
+	}
+
+	return nil
 }
 
 type Row struct {

@@ -14,6 +14,8 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +32,7 @@ var settings struct {
 	DBPath string
 
 	AllowUploads string
+	UploadPath   string
 }
 
 //go:embed static
@@ -39,7 +42,17 @@ func main() {
 	flag.StringVar(&settings.Addr, "addr", "localhost:5000", "Address to listen on")
 	flag.StringVar(&settings.DBPath, "db-path", "things.db", "Path to db file")
 	flag.StringVar(&settings.AllowUploads, "allow-uploads", "", "Namespaces that are allowed to upload files")
+	flag.StringVar(&settings.UploadPath, "upload-path", "", "Path to store uploaded files at (defaults to ./uploads next to the database)")
 	flag.Parse()
+
+	if settings.UploadPath == "" {
+		uploadPath, err := filepath.Abs(filepath.Join(filepath.Dir(settings.DBPath), "uploads"))
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		settings.UploadPath = uploadPath
+	}
 
 	dbStorage, err := storage.NewDBStorage(context.Background(), "file:"+settings.DBPath)
 	if err != nil {
@@ -368,8 +381,10 @@ func (t *Things) renderList(ctx context.Context, hndl handler.Handler, namespace
 }
 
 func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
-	if !strings.Contains(settings.AllowUploads, chi.URLParam(req, "namespace")) {
-		log.Printf("uploads not allowed for %q", chi.URLParam(req, "namespace"))
+	namespace := chi.URLParam(req, "namespace")
+
+	if !strings.Contains(settings.AllowUploads, namespace) {
+		log.Printf("uploads not allowed for %q", namespace)
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
@@ -379,6 +394,8 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+
+	finishFn := func(row *storage.Row) error { return nil }
 
 	var row storage.Row
 	switch contentType {
@@ -397,17 +414,35 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 		}
 
 		var fileName string
-		var fileContent []byte
 		fileHeaders := map[string]string{}
 
 		part, err := r.NextPart()
 		for err != io.EOF {
 			switch part.FormName() {
 			case "file":
-				fileContent, err = io.ReadAll(part)
+				uploadDir := filepath.Join(settings.UploadPath, namespace)
+				err := os.MkdirAll(uploadDir, 0755)
 				if err != nil {
-					err = fmt.Errorf("file read all: %w", err)
-					http.Error(w, err.Error(), http.StatusBadRequest)
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+
+				f, err := os.CreateTemp(uploadDir, "things-upload-*")
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				defer f.Close()
+
+				_, err = io.Copy(f, part)
+				if err != nil {
+					cleanupErr := os.Remove(f.Name())
+					if cleanupErr != nil {
+						log.Printf("cleanup remove failed: %s", cleanupErr)
+					}
+
+					err = fmt.Errorf("upload write: %w", err)
+					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
 
@@ -420,6 +455,11 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 				}
 
 				fileName = part.FileName()
+
+				finishFn = func(row *storage.Row) error {
+					uploadPath := filepath.Join(uploadDir, UploadFileName(row))
+					return os.Rename(f.Name(), uploadPath)
+				}
 			case "thing":
 				dec := json.NewDecoder(part)
 				err = dec.Decode(&row)
@@ -444,8 +484,6 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 			}
 			row.Fields["file-name"] = fileName
 		}
-		row.Content.Valid = true
-		row.Content.String = string(fileContent)
 
 		row.NoGuessTags = true // content is binary, no guessing!
 
@@ -460,7 +498,7 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	row.Metadata.Namespace = chi.URLParam(req, "namespace")
+	row.Metadata.Namespace = namespace
 	row.Metadata.Kind = chi.URLParam(req, "kind")
 
 	row.DateCreated = time.Now()
@@ -468,6 +506,18 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 	err = t.storage.Insert(req.Context(), &row)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	err = finishFn(&row)
+	if err != nil {
+		cleanupErr := t.storage.Delete(req.Context(), row.Namespace, row.ID)
+		if cleanupErr != nil {
+			log.Printf("cleanup delete failed: %s", cleanupErr)
+		}
+
+		err = fmt.Errorf("finish failed: %w", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -483,6 +533,10 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		log.Printf("could not write response: %s", err)
 	}
+}
+
+func UploadFileName(row *storage.Row) string {
+	return url.PathEscape(fmt.Sprintf("%d-%s-%s", row.ID, row.Kind, row.Summary))
 }
 
 func (t *Things) HandleEdit(w http.ResponseWriter, req *http.Request) {
@@ -635,8 +689,14 @@ func (t *Things) HandleFindRaw(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	r := strings.NewReader(row.Content.String)
-	_, _ = io.Copy(w, r)
+	f, err := os.Open(filepath.Join(settings.UploadPath, row.Namespace, UploadFileName(row)))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	_, _ = io.Copy(w, f)
 }
 
 var NamespaceKey struct{}
