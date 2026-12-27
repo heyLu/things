@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -691,6 +692,11 @@ func (t *Things) HandleFindRaw(w http.ResponseWriter, req *http.Request) {
 
 	f, err := os.Open(filepath.Join(settings.UploadPath, row.Namespace, UploadFileName(row)))
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
