@@ -515,6 +515,11 @@ class Canvas {
     })
 
     document.addEventListener("paste", async(ev) => { // FIXME: correct parent?
+      // still allow copy-paste in regular elements
+      if (ev.target.nodeName == "INPUT" || ev.target.nodeName == "TEXTAREA") {
+        return;
+      }
+
       ev.preventDefault();
       console.log("paste", ev, this.action, this.lastEv, this);
 
