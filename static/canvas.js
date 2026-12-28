@@ -57,6 +57,8 @@ class Canvas {
     this.path = null;
     this.lastOffsetX = 0;
     this.lastOffsetY = 0;
+    this.editOffsetX = 0;
+    this.editOffsetY = 0;
 
     this.evCache = [];
     this.startDiff = -1;
@@ -261,8 +263,8 @@ class Canvas {
       if (this.action == "edit" && this.currentObject) {
         let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
         // if (pos.x >= this.currentObject.x && pos.x <= this.currentObject.x + this.currentObject.width && pos.y >= this.currentObject.y && pos.y <= this.currentObject.y + this.currentObject.height) {
-          this.currentObject.x = pos.x;
-          this.currentObject.y = pos.y;
+          this.currentObject.x = pos.x - this.editOffsetX;
+          this.currentObject.y = pos.y - this.editOffsetY;
         // }
       }
 
@@ -320,6 +322,9 @@ class Canvas {
             this.editorEl.value = JSON.stringify(obj, "", "  ");
             this.editorEl.disabled = "";
 
+            this.editOffsetX = pos.x - obj.x;
+            this.editOffsetY = pos.y - obj.y;
+
             break;
           }
         }
@@ -366,14 +371,16 @@ class Canvas {
           break;
         case "edit":
           if (Math.abs(this.lastEv.offsetX - ev.offsetX) > 5 && Math.abs(this.lastEv.offsetY - ev.offsetY) > 5) {
-            this.currentObject.x = pos.x;
-            this.currentObject.y = pos.y;
+            this.currentObject.x = pos.x - this.editOffsetX;
+            this.currentObject.y = pos.y - this.editOffsetY;
 
             this.saveLocal();
           }
 
           this.action = null;
           this.lastEv = null;
+          this.editOffsetX = 0;
+          this.editOffsetY = 0;
           break;
         case "draw":
           if (this.path.parts.length == 0) {
