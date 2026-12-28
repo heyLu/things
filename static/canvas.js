@@ -343,7 +343,7 @@ class Canvas {
             this.editorEl.disabled = "disabled";
 
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-            for (let objId in this.objects) {
+            for (let objId = this.objects.length - 1; objId >= 0; objId--) {
               let obj = this.objects[objId];
               // TODO: fix selecting fonts wrong (let objects choose if they contain something?)
               if (pos.x >= obj.x && pos.x <= obj.x + obj.width && pos.y >= obj.y && pos.y <= obj.y + obj.height) {
