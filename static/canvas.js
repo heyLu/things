@@ -260,8 +260,10 @@ class Canvas {
 
       if (this.action == "edit" && this.currentObject) {
         let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-        this.currentObject.x = pos.x;
-        this.currentObject.y = pos.y;
+        // if (pos.x >= this.currentObject.x && pos.x <= this.currentObject.x + this.currentObject.width && pos.y >= this.currentObject.y && pos.y <= this.currentObject.y + this.currentObject.height) {
+          this.currentObject.x = pos.x;
+          this.currentObject.y = pos.y;
+        // }
       }
 
       if (this.action) {
@@ -284,11 +286,7 @@ class Canvas {
             let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
             this.path = new SVGPath2D(pos.x, pos.y, this.scale);
           } else if (ev.button == 0 && this.drawMode.value == "pan") {
-            if (this.currentObject) {
-              action = "edit";
-            } else {
               action = "move";
-            }
           } else if (ev.button == 0 && this.drawMode.value == "text") {
             action = "text";
           }
@@ -301,6 +299,34 @@ class Canvas {
 
       this.action = action;
       this.lastEv = ev;
+
+      switch (this.action) {
+      case "move":
+        // check if we are in an object, if yes, select that and edit it (i.e. move it around)
+        this.currentObject = null;
+        this.currentObjectId = null;
+
+        let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+        for (let objId = this.objects.length - 1; objId >= 0; objId--) {
+          let obj = this.objects[objId];
+          // TODO: fix selecting fonts wrong (let objects choose if they contain something?)
+          if (pos.x >= obj.x && pos.x <= obj.x + obj.width && pos.y >= obj.y && pos.y <= obj.y + obj.height) {
+            this.action = "edit";
+
+            this.currentObject = obj;
+            this.currentObjectId = objId;
+            console.log("selected", this.currentObjectId);
+
+            this.editorEl.value = JSON.stringify(obj, "", "  ");
+            this.editorEl.disabled = "";
+
+            break;
+          }
+        }
+
+        window.requestAnimationFrame(() => this.draw(ev));
+        break;
+      }
     });
 
     this.canvas.addEventListener("touchstart", (ev) => {
@@ -336,51 +362,18 @@ class Canvas {
       let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
       switch (this.action) {
         case "move":
-          if (this.lastEv.offsetX - ev.offsetX == 0 && this.lastEv.offsetY - ev.offsetY == 0) {
-            this.currentObject = null;
-            this.currentObjectId = null;
-            this.editorEl.value = "";
-            this.editorEl.disabled = "disabled";
-
-            let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
-            for (let objId = this.objects.length - 1; objId >= 0; objId--) {
-              let obj = this.objects[objId];
-              // TODO: fix selecting fonts wrong (let objects choose if they contain something?)
-              if (pos.x >= obj.x && pos.x <= obj.x + obj.width && pos.y >= obj.y && pos.y <= obj.y + obj.height) {
-                this.currentObject = obj;
-                this.currentObjectId = objId;
-
-                this.editorEl.value = JSON.stringify(obj, "", "  ");
-                this.editorEl.disabled = "";
-                break;
-              }
-            }
-
-            window.requestAnimationFrame(() => this.draw());
-
-            this.action = null;
-            this.lastEv = null;
-          } else {
-            this.moveBy(ev.offsetX, ev.offsetY);
-          }
+          this.moveBy(ev.offsetX, ev.offsetY);
           break;
         case "edit":
-          if (this.lastEv.offsetX - ev.offsetX == 0 && this.lastEv.offsetY - ev.offsetY == 0) {
-            // unselect
-            this.currentObject = null;
-            this.currentObjectId = null;
-            this.editorEl.value = "";
-            this.editorEl.disabled = "disabled";
-            window.requestAnimationFrame(() => this.draw());
-            break;
+          if (Math.abs(this.lastEv.offsetX - ev.offsetX) > 5 && Math.abs(this.lastEv.offsetY - ev.offsetY) > 5) {
+            this.currentObject.x = pos.x;
+            this.currentObject.y = pos.y;
+
+            this.saveLocal();
           }
 
-          this.currentObject.x = pos.x;
-          this.currentObject.y = pos.y;
-
-          this.saveLocal();
-
-          this.action = "";
+          this.action = null;
+          this.lastEv = null;
           break;
         case "draw":
           if (this.path.parts.length == 0) {
@@ -421,6 +414,9 @@ class Canvas {
         default:
           console.error(`unknown action ${this.action}`);
       }
+
+      this.action = null;
+      this.lastEv = null;
 
       this.evCache = []; // prevent invalid zooming (mouse leave + reenter "=" two events in here and thus zooming)
 
