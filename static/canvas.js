@@ -437,12 +437,15 @@ class Canvas {
 
     async function addElement(offsetX, offsetY, items) {
       let added = false;
+      let offset = 0;
+
       for (let item of items) {
         if (item.type == "text/uri-list" || item.type == "text/plain") {
           item.getAsString((data) => {
-            let pos = this.pixelToWorld(offsetX, offsetY);
+            let pos = this.pixelToWorld(offsetX + offset, offsetY + offset);
             this.objects.push(this.prepareObject({type: "image", x: pos.x, y: pos.y, image_source: data}));
             added = true;
+            offset += 10;
           });
         } else {
           try {
@@ -473,9 +476,10 @@ class Canvas {
               break;
             }
 
-            let pos = this.pixelToWorld(offsetX, offsetY);
+            let pos = this.pixelToWorld(offsetX + offset, offsetY + offset);
             this.objects.push(this.prepareObject({type: "image", x: pos.x, y: pos.y, image_source: `/${namespace}/blob/${data['id']}/raw`}));
             added = true;
+            offset += 10;
           } catch(err) {
             console.error(err, item);
           }
