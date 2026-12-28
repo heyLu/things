@@ -9,6 +9,9 @@ import (
 	"flag"
 	"fmt"
 	"html"
+	"image"
+	_ "image/jpeg"
+	"image/png"
 	"io"
 	"io/fs"
 	"log"
@@ -23,6 +26,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/image/draw"
 
 	"github.com/heyLu/lp/go/things/handler"
 	"github.com/heyLu/lp/go/things/storage"
@@ -435,7 +439,7 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 				}
 				defer f.Close()
 
-				_, err = io.Copy(f, part)
+				n, err := io.Copy(f, part)
 				if err != nil {
 					cleanupErr := os.Remove(f.Name())
 					if cleanupErr != nil {
@@ -459,7 +463,21 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 
 				finishFn = func(row *storage.Row) error {
 					uploadPath := filepath.Join(uploadDir, UploadFileName(row))
-					return os.Rename(f.Name(), uploadPath)
+					err := os.Rename(f.Name(), uploadPath)
+					if err != nil {
+						return err
+					}
+
+					if needsThumbnail(fileName, n) {
+						go func() {
+							err := createThumbnail(uploadPath)
+							if err != nil {
+								log.Printf("creating thumbnail for %q: %s", uploadPath, err)
+							}
+						}()
+					}
+
+					return nil
 				}
 			case "thing":
 				dec := json.NewDecoder(part)
@@ -534,6 +552,75 @@ func (t *Things) HandleCreate(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		log.Printf("could not write response: %s", err)
 	}
+}
+
+func needsThumbnail(filePath string, fileSize int64) bool {
+	if fileSize < 1*1024*1024 {
+		return false
+	}
+
+	ext := filepath.Ext(strings.ToLower(filePath))
+	switch ext {
+	case ".png", ".jpg", ".jpeg":
+		return true
+	default:
+		return false
+	}
+}
+
+func ToThumbnailPath(filePath string) string {
+	dir, file := filepath.Split(filePath)
+	ext := filepath.Ext(file)
+	return filepath.Join(dir, file[:len(file)-len(ext)]+"-thumb.png")
+}
+
+func createThumbnail(filePath string) error {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+	defer f.Close()
+
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return fmt.Errorf("decode config: %w", err)
+	}
+
+	if cfg.Width > 6500 || cfg.Height > 6500 {
+		return fmt.Errorf("image too big")
+	}
+
+	// seek back to start for full decode?
+	_, err = f.Seek(0, 0)
+	if err != nil {
+		return fmt.Errorf("seek: %w", err)
+	}
+
+	img, _, err := image.Decode(f)
+	if err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+
+	thumb := image.NewRGBA(image.Rect(0, 0, cfg.Width/5, cfg.Height/5))
+	draw.ApproxBiLinear.Scale(thumb, thumb.Bounds(), img, img.Bounds(), draw.Over, nil)
+
+	tf, err := os.OpenFile(ToThumbnailPath(filePath), os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0644)
+	if err != nil {
+		return fmt.Errorf("create thumb: %w", err)
+	}
+	defer tf.Close()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tf.Name())
+		}
+	}()
+
+	err = png.Encode(tf, thumb)
+	if err != nil {
+		return fmt.Errorf("write thumb: %w", err)
+	}
+
+	return nil
 }
 
 func UploadFileName(row *storage.Row) string {
@@ -690,13 +777,48 @@ func (t *Things) HandleFindRaw(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	f, err := os.Open(filepath.Join(settings.UploadPath, row.Namespace, UploadFileName(row)))
+	filePath := filepath.Join(settings.UploadPath, row.Namespace, UploadFileName(row))
+	stat, err := os.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
 
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if req.URL.Query().Has("thumb") {
+		if !needsThumbnail(filePath, stat.Size()) {
+			http.Redirect(w, req, req.URL.Path, http.StatusSeeOther)
+			return
+		}
+
+		thumbnailPath := ToThumbnailPath(filePath)
+
+		_, err := os.Stat(thumbnailPath)
+		if err != nil && errors.Is(err, fs.ErrNotExist) {
+			done := false
+			go func() {
+				err := createThumbnail(filePath)
+				if err != nil {
+					log.Printf("create thumbnail: %s", err)
+					return
+				}
+				done = true
+			}()
+			time.Sleep(100 * time.Millisecond)
+			if done {
+				filePath = thumbnailPath
+			}
+		} else {
+			filePath = thumbnailPath
+		}
+	}
+
+	f, err := os.Open(filePath)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
