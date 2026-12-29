@@ -355,7 +355,6 @@ class Canvas {
 
             this.currentObject = obj;
             this.currentObjectId = objId;
-            console.log("selected", this.currentObjectId);
 
             this.editorEl.value = JSON.stringify(obj, "", "  ");
             this.editorEl.disabled = "";
