@@ -1,4 +1,4 @@
-FROM docker.io/golang:1.26-alpine3.23 as builder
+FROM docker.io/golang:1.27-alpine3.25 as builder
 
 # gcc and libc-dev for sqlite, git for vcs listing in /stats page, curl and make to get static files
 RUN apk add --no-cache gcc libc-dev git curl make
@@ -9,7 +9,7 @@ COPY . .
 RUN make statics
 RUN go build .
 
-FROM alpine:3.23
+FROM alpine:3.25
 
 RUN apk add --no-cache qalc && qalc --exrates '1+1'
 
