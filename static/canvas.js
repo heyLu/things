@@ -331,6 +331,19 @@ class Canvas {
             action = "text";
           }
           break;
+        default:
+          if (this.drawMode.value == "edit") {
+            action = "edit";
+          } else if (this.drawMode.value == "paint") {
+            action = "draw";
+            let pos = this.pixelToWorld(ev.offsetX, ev.offsetY);
+            this.path = new SVGPath2D(pos.x, pos.y, this.scale);
+          } else if (this.drawMode.value == "pan") {
+              action = "move";
+          } else if (this.drawMode.value == "text") {
+            action = "text";
+          }
+          break
       }
 
       if (action == null) {
@@ -369,26 +382,6 @@ class Canvas {
         window.requestAnimationFrame(() => this.draw(ev));
         break;
       }
-    });
-
-    this.canvas.addEventListener("touchstart", (ev) => {
-      ev.preventDefault();
-
-      let action = null;
-      if (ev.touches.length == 1 && this.drawMode.value == "paint") {
-        action = "draw";
-        this.path = new SVGPath2D(ev.touches[0].clientX, ev.touches[0].clientY, this.scale);
-      } else if (ev.touches.length == 2 || this.drawMode.value == "pan") {
-        action = "move";
-        // FIXME: get diff from touches ...
-      }
-
-      if (action == null) {
-        return;
-      }
-
-      this.action = action;
-      this.lastEv = ev;
     });
 
     this.canvas.addEventListener("pointerup", (ev) => {
