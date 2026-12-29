@@ -9,12 +9,14 @@ import (
 	"flag"
 	"fmt"
 	"html"
+	"html/template"
 	"image"
 	_ "image/jpeg"
 	"image/png"
 	"io"
 	"io/fs"
 	"log"
+	mathrand "math/rand"
 	"mime"
 	"net/http"
 	"net/url"
@@ -157,6 +159,15 @@ func pageWithContent(w http.ResponseWriter, req *http.Request, input string, con
 		setNamespaceHTML = fmt.Sprintf(` <a href="/namespace" hx-post="/namespace" hx-vals=%q>(set as default)</a>`, html.EscapeString(fmt.Sprintf(`{"namespace": %q}`, namespace)))
 	}
 
+	slogans := []string{
+		"store things",
+		"collect things",
+		"remember things",
+		"do things",
+		"make things",
+		"<thing> ...",
+	}
+	slogan := slogans[mathrand.Intn(len(slogans))]
 	fmt.Fprintf(w, `<!doctype html>
 <html>
 <head>
@@ -171,7 +182,7 @@ func pageWithContent(w http.ResponseWriter, req *http.Request, input string, con
 <body>
 	<main>
 		<form hx-post="/%s/thing" hx-target="#answer" hx-indicator="#waiting">
-			<input id="tell-me" name="tell-me" type="text" autofocus autocomplete="off" placeholder="tell me things"
+			<input id="tell-me" name="tell-me" type="text" autofocus autocomplete="off" placeholder="%s"
 				value=%q
 				hx-get="/%s/thing"
 				hx-trigger="input changed delay:250ms"
@@ -184,6 +195,7 @@ func pageWithContent(w http.ResponseWriter, req *http.Request, input string, con
 
 		<section id="answer">`,
 		url.PathEscape(namespace),
+		template.HTMLEscapeString(slogan),
 		input,
 		url.PathEscape(namespace),
 	)
