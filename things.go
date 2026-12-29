@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"golang.org/x/image/draw"
 
 	"github.com/heyLu/lp/go/things/handler"
@@ -86,6 +87,8 @@ func main() {
 	namespaceMiddleware := NamespaceMiddleware{router: router, kinds: things.kinds}
 	tokenMiddleware := tokenMiddleware{dbStorage}
 	router.Use(
+		middleware.Logger,
+		middleware.Recoverer,
 		namespaceMiddleware.Middleware,
 		tokenMiddleware.Middleware,
 	)
