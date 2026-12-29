@@ -22,6 +22,53 @@ class SVGPath2D extends Path2D{
   }
 }
 
+class ImageObject {
+  constructor(redraw, obj) {
+    if (!obj.image_source) {
+      throw new Error(`invalid object: ${JSON.stringify(obj)}`);
+    }
+
+    this.loaded = false;
+    this.image = document.createElement("img");
+    this.image.src = obj.image_source;
+    this.image.addEventListener("load", () => {
+      this.data.width = this.image.width;
+      this.data.height = this.image.height;
+      this.loaded = true;
+      window.requestAnimationFrame(redraw);
+    });
+
+    this.data = obj;
+  }
+
+  get type() { return this.data.type; }
+
+  get x() { return this.data.x; }
+  set x(val) { this.data.x = val; }
+
+  get y() { return this.data.y; }
+  set y(val) { this.data.y = val; }
+
+  get width() { return this.data.width; }
+  get height() { return this.data.height; }
+
+  draw(ctx) {
+    if (!this.loaded) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
+      ctx.fillRect(this.data.x, this.data.y, this.data.width, this.data.height);
+      ctx.restore();
+      return;
+    }
+
+    ctx.drawImage(this.image, this.data.x, this.data.y);
+  }
+
+  toJSON() {
+    return this.data;
+  }
+}
+
 class Canvas {
   constructor(canvas, controls, window = null) {
     this.canvas = canvas;
@@ -177,16 +224,7 @@ class Canvas {
         obj = {type: "path", x: obj.x || obj.path.x, y: obj.y || obj.path.y, path: new SVGPath2D(obj.path.x, obj.path.y, obj.path.scale || 1, obj.path.parts)};
         break;
       case "image":
-        if (!obj.image_source) {
-          throw new Error(`invalid object: ${JSON.stringify(obj)}`);
-        }
-        obj.image = document.createElement("img");
-        obj.image.src = obj.image_source;
-        obj.image.addEventListener("load", () => {
-          obj.width = obj.image.width;
-          obj.height = obj.image.height;
-          window.requestAnimationFrame(() => this.draw());
-        });
+        obj = new ImageObject(this.draw.bind(this), obj);
         break;
       case "text":
         if (!obj.width || !obj.height) {
@@ -709,7 +747,7 @@ class Canvas {
             this.context.restore();
             break;
           case "image":
-            this.context.drawImage(obj.image, obj.x, obj.y);
+            obj.draw(this.context);
             break;
           case "text":
             this.context.save();
